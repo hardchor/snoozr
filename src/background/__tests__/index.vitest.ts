@@ -19,6 +19,8 @@ const mockStorageLocalGet = vi.fn();
 const mockStorageLocalSet = vi.fn();
 const mockNotificationsCreate = vi.fn();
 
+const registerFocus = vi.fn();
+const registerActive = vi.fn();
 const registerWindow = vi.fn();
 const getWindows = vi.fn().mockResolvedValue([{ type: 'normal' }]);
 const getAlarms = vi.fn().mockResolvedValue([]);
@@ -34,7 +36,11 @@ let alarmListenerCallback: AlarmCallback | undefined;
 let startupListenerCallback: StartupCallback | undefined;
 
 global.chrome = {
-  windows: { getAll: getWindows, onCreated: { addListener: registerWindow } },
+  windows: {
+    onFocusChanged: { addListener: registerFocus },
+    getAll: getWindows,
+    onCreated: { addListener: registerWindow },
+  },
   alarms: {
     getAll: getAlarms,
     onAlarm: {
@@ -70,6 +76,7 @@ global.chrome = {
     },
   },
   tabs: {
+    onActivated: { addListener: registerActive },
     create: mockTabsCreate,
     remove: removeSource,
   },
@@ -307,6 +314,52 @@ describe('Background Script', () => {
         { ...a, id: 50, wakeTime: expect.any(Number) },
         { ...a, wakeStatus: 'failed' },
       ]);
+    });
+    it('recovers missing five-minute and recurring alarms on activity without duplicating manual wakes', async () => {
+      vi.useFakeTimers();
+      try {
+        const start = new Date(2026, 11, 14, 9, 55).getTime();
+        vi.setSystemTime(start);
+        const wakeTime = start + 300000;
+        stored = [
+          { ...a, wakeTime },
+          {
+            ...b,
+            id: 43,
+            wakeTime,
+            isRecurring: true,
+            recurrencePattern: { type: 'daily', time: '10:00' },
+          },
+          { ...a, id: 44, wakeTime, url: 'https://manual.example' },
+        ];
+        await send({ type: 'wake', id: 44 });
+        vi.setSystemTime(wakeTime + 1000);
+        await registerFocus.mock.calls[0][0](-1);
+        expect(mockTabsCreate).toHaveBeenCalledTimes(1);
+        await registerActive.mock.calls[0][0]({ tabId: 20 });
+        expect(mockTabsCreate).toHaveBeenCalledTimes(1);
+        vi.setSystemTime(wakeTime + 90000);
+        await registerFocus.mock.calls[0][0](7);
+        expect(mockTabsCreate.mock.calls.map(([args]) => args.url)).toEqual([
+          'https://manual.example',
+          a.url,
+          b.url,
+        ]);
+        expect(stored).toEqual([
+          expect.objectContaining({
+            id: expect.any(Number),
+            wakeTime: new Date(2026, 11, 15, 10).getTime(),
+          }),
+        ]);
+        alarmListenerCallback?.({
+          name: 'snoozed-tab-42',
+          scheduledTime: wakeTime,
+        });
+        await startupListenerCallback?.();
+        expect(mockTabsCreate).toHaveBeenCalledTimes(3);
+      } finally {
+        vi.useRealTimers();
+      }
     });
     it('keeps B and its alarm when a stale manager deletes A', async () => {
       await Promise.all([
