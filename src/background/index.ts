@@ -161,11 +161,16 @@ async function processWakes(id?: Trigger) {
   const catchUp =
     id !== first.id || unique.length > 1 || now - first.wakeTime >= lateAfterMs;
   let opened = 0;
+  const notes: string[] = [];
   await unique.reduce(async (pending, tab) => {
     await pending;
     const result = await wake(tabs, tab, !catchUp && !settings.openInBg);
     tabs = result.tabs;
-    if (result.opened) opened += 1;
+    if (result.opened) {
+      opened += 1;
+      if (tab.note)
+        notes.push(`${tab.title?.slice(0, 40) || 'Tab'}: ${tab.note}`);
+    }
   }, Promise.resolve());
   logger.debug('Wake results', { opened, failed: unique.length - opened });
   if (!opened && unique.length === 1) return;
@@ -174,7 +179,7 @@ async function processWakes(id?: Trigger) {
   const summary = `${opened} opened${failed ? `, ${failed} ${failed === 1 ? 'needs' : 'need'} attention` : ''}.`;
   const message =
     unique.length > 1
-      ? summary
+      ? [summary, ...notes].join('\n').slice(0, 240)
       : `Your ${first.isRecurring ? 'recurring' : 'snoozed'} tab "${first.title}" is now open.${note}`;
   try {
     await chrome.notifications.create({

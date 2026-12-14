@@ -8,8 +8,8 @@ import { RecurrencePattern } from '../../types';
 import { computeWeekdayIndices, getAllDayIndices } from '../../utils/datetime';
 import { nextOccurrence } from '../../utils/recurrence';
 import changeSnooze from '../../utils/snoozes';
-import { getCurrentTab } from '../../utils/tabs';
 import useSettings from '../../utils/useSettings';
+import { useDraft } from '../draft';
 
 // Accessible Form Control component using function declaration with destructured props
 
@@ -22,8 +22,14 @@ function RecurringSnoozeView(): React.ReactElement {
   const endDateId = useId();
 
   const [error, setError] = useState('');
-  const [activeTab, setActiveTab] = useState<chrome.tabs.Tab | null>(null);
-  const [loading, setLoading] = useState(true);
+  const {
+    activeTab,
+    loading,
+    editedTitle,
+    setEditedTitle,
+    editedNote,
+    setEditedNote,
+  } = useDraft();
   const [recurrenceType, setRecurrenceType] =
     useState<RecurrencePattern['type']>('daily');
   const [time, setTime] = useState<string>('09:00');
@@ -32,29 +38,10 @@ function RecurringSnoozeView(): React.ReactElement {
   const [endDate, setEndDate] = useState<string>('');
   const [settings] = useSettings();
   const [isEditing, setIsEditing] = useState(false);
-  const [editedTitle, setEditedTitle] = useState<string>('');
-  const [editedNote, setEditedNote] = useState<string>('');
-  const toggleEdit = (): void => {
-    setIsEditing((prev) => {
-      const next = !prev;
-      if (next && !editedTitle && activeTab?.title) {
-        setEditedTitle(activeTab.title);
-      }
-      return next;
-    });
+  const toggleEdit = () => {
+    if (!editedTitle && activeTab?.title) setEditedTitle(activeTab.title);
+    setIsEditing(true);
   };
-
-  useEffect(() => {
-    const fetchTab = async (): Promise<void> => {
-      try {
-        const tab = await getCurrentTab();
-        setActiveTab(tab);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchTab();
-  }, []);
 
   // Set default time and days based on settings
   useEffect(() => {
