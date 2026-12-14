@@ -133,11 +133,24 @@ function ManageSnoozedTabs({
                     )}
                   </div>
                 </div>
+                {tab.wakeStatus && (
+                  <div className='text-warning max-w-xs break-words'>
+                    {tab.wakeStatus === 'failed'
+                      ? 'Could not open this page.'
+                      : 'Open unconfirmed. Check your tabs before retrying.'}
+                    <div>{tab.url}</div>
+                    {tab.note && <div>{tab.note}</div>}
+                  </div>
+                )}
               </td>
               <td className='whitespace-normal'>
                 {formatHumanFriendlyDate(tab.wakeTime)}
               </td>
-              <td>{calculateTimeLeft(tab.wakeTime)}</td>
+              <td>
+                {tab.wakeStatus
+                  ? 'Needs attention'
+                  : calculateTimeLeft(tab.wakeTime)}
+              </td>
               <td className='text-right'>
                 <div className='flex flex-wrap justify-end gap-2'>
                   <button
@@ -146,9 +159,9 @@ function ManageSnoozedTabs({
                     onClick={() => wakeTabNow(tab)}
                   >
                     <Sunrise className='mr-1 h-4 w-4' strokeWidth={2} />
-                    Wake Now
+                    {tab.wakeStatus ? 'Retry' : 'Wake Now'}
                   </button>
-                  {onEditTab && (
+                  {onEditTab && !tab.wakeStatus && (
                     <div className='tooltip' data-tip='Edit'>
                       <button
                         type='button'

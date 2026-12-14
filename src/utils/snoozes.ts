@@ -33,6 +33,11 @@ export function validTab(tab: SnoozedTab) {
     return false;
   if (tab.isRecurring !== undefined && typeof tab.isRecurring !== 'boolean')
     return false;
+  if (
+    tab.wakeStatus !== undefined &&
+    (!['failed', 'uncertain'].includes(tab.wakeStatus) || tab.isRecurring)
+  )
+    return false;
   const p = tab.recurrencePattern;
   if (!p) return !tab.isRecurring;
   if (
