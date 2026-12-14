@@ -138,12 +138,19 @@ async function repair(tabs: SnoozedTab[]) {
   );
 }
 
-async function processWakes(id?: number) {
+type Trigger = number | 'activity' | undefined;
+async function processWakes(id?: Trigger) {
   const data = await chrome.storage.local.get('snoozedTabs');
   let tabs: SnoozedTab[] = data.snoozedTabs || [];
   const now = Date.now();
   const scheduled = tabs.filter((t) => !t.wakeStatus);
-  const due = scheduled.filter((t) => t.wakeTime <= now);
+  const cutoff = id === 'activity' ? now - lateAfterMs : now;
+  const due = scheduled.filter((t) => t.wakeTime <= cutoff);
+  if (due.length)
+    logger.debug('Processing due snoozes', {
+      trigger: typeof id === 'number' ? 'alarm' : id || 'startup/window',
+      count: due.length,
+    });
   const unique = Array.from(new Map(due.map((t) => [t.id, t])).values());
   if (id === undefined) await repair(scheduled.filter((t) => t.wakeTime > now));
   if (!unique.length) return;
@@ -160,6 +167,7 @@ async function processWakes(id?: number) {
     tabs = result.tabs;
     if (result.opened) opened += 1;
   }, Promise.resolve());
+  logger.debug('Wake results', { opened, failed: unique.length - opened });
   if (!opened && unique.length === 1) return;
   const note = first.note ? `\nNote: ${first.note.slice(0, 180)}` : '';
   const failed = unique.length - opened;
@@ -180,15 +188,19 @@ async function processWakes(id?: number) {
   }
 }
 
-function enqueueWakes(id?: number) {
+function enqueueWakes(id?: Trigger) {
   return addTaskToQueue(() => processWakes(id)).catch((error) =>
     logger.error('Wake processing failed', { error })
   );
 }
 
 chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name.startsWith('snoozed-tab-'))
+  if (alarm.name.startsWith('snoozed-tab-')) {
+    logger.debug('Snooze alarm received', {
+      delayMs: Date.now() - alarm.scheduledTime,
+    });
     enqueueWakes(Number(alarm.name.slice('snoozed-tab-'.length)));
+  }
 });
 chrome.runtime.onStartup.addListener(() => enqueueWakes());
 
@@ -207,3 +219,18 @@ addTaskToQueue(async () => {
   const { snoozedTabs = [] } = await chrome.storage.local.get('snoozedTabs');
   await repair(snoozedTabs.filter((tab: SnoozedTab) => !tab.wakeStatus));
 }).catch((error) => logger.error('Alarm repair failed', { error }));
+
+// Some Chromium profiles miss alarms while the browser is running.
+// Leave on-time preferences to the alarm. Do not poll or read page details.
+let lastActivityCheck = 0;
+function checkMissedAlarms() {
+  const now = Date.now();
+  if (now >= lastActivityCheck && now - lastActivityCheck < 30000)
+    return undefined;
+  lastActivityCheck = now;
+  return enqueueWakes('activity');
+}
+chrome.tabs.onActivated.addListener(checkMissedAlarms);
+chrome.windows.onFocusChanged.addListener((id) =>
+  id >= 0 ? checkMissedAlarms() : undefined
+);
