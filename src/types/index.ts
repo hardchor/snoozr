@@ -19,6 +19,7 @@ export interface RecurrencePattern {
 }
 
 export interface SnoozedTab {
+  wakeStatus?: 'failed' | 'uncertain';
   id: number;
   url?: string;
   title?: string;

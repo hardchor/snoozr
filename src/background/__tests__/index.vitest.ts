@@ -169,6 +169,53 @@ describe('Background Script', () => {
         skipped: 5,
       });
     });
+    it.each(['alarm', 'startup'])(
+      'retains failed %s opens for explicit retry only',
+      async (path) => {
+        const record = { ...a, title: 'Read', note: 'check details' };
+        stored = [record];
+        mockTabsCreate.mockRejectedValueOnce(new Error('offline'));
+        const alarm = { name: 'snoozed-tab-42', scheduledTime: 2 };
+        if (path === 'alarm') alarmListenerCallback?.(alarm);
+        await startupListenerCallback?.();
+        alarmListenerCallback?.(alarm);
+        await startupListenerCallback?.();
+        expect(stored).toEqual([{ ...record, wakeStatus: 'failed' }]);
+        expect(mockTabsCreate).toHaveBeenCalledTimes(1);
+        expect(mockNotificationsCreate).not.toHaveBeenCalled();
+        await send({ type: 'wake', id: 42 });
+        expect(stored).toEqual([]);
+        expect(mockTabsCreate).toHaveBeenCalledTimes(2);
+      }
+    );
+    it('schedules the next occurrence only once when an open fails', async () => {
+      stored = [
+        {
+          ...a,
+          isRecurring: true,
+          recurrencePattern: { type: 'daily', time: '09:00' },
+        },
+      ];
+      mockTabsCreate.mockRejectedValueOnce(new Error('offline'));
+      await startupListenerCallback?.();
+      expect(stored).toHaveLength(2);
+      const next = stored[0];
+      expect(next.wakeTime).toBeGreaterThan(Date.now());
+      expect(mockAlarmsCreate).toHaveBeenCalledTimes(1);
+      await send({ type: 'wake', id: a.id });
+      expect(stored).toEqual([next]);
+    });
+    it('does not replay an uncertain open if recording success fails', async () => {
+      mockTabsCreate.mockImplementationOnce(async () => {
+        mockStorageLocalSet.mockRejectedValueOnce(new Error('interrupted'));
+      });
+      await startupListenerCallback?.();
+      await startupListenerCallback?.();
+      expect(stored).toEqual([{ ...a, wakeStatus: 'uncertain' }]);
+      expect(mockTabsCreate).toHaveBeenCalledTimes(1);
+      await send({ type: 'wake', id: a.id });
+      expect(stored).toEqual([]);
+    });
     it('keeps B and its alarm when a stale manager deletes A', async () => {
       await Promise.all([
         send({ type: 'create', source: 42, tab: b }),
@@ -415,7 +462,7 @@ describe('Background Script', () => {
         url: tabToWake2.url,
         active: false,
       });
-      const firstSetArg = mockStorageLocalSet.mock.calls[0][0];
+      const firstSetArg = mockStorageLocalSet.mock.lastCall![0];
       expect(firstSetArg.snoozedTabs).toEqual([tabNotToWake]);
     });
 
@@ -482,7 +529,7 @@ describe('Background Script', () => {
         expect.stringMatching(/^snoozed-tab-\d+$/),
         expect.objectContaining({ when: expect.any(Number) })
       );
-      const snoozedTabsCall = mockStorageLocalSet.mock.calls[0][0].snoozedTabs;
+      const snoozedTabsCall = mockStorageLocalSet.mock.lastCall![0].snoozedTabs;
       expect(snoozedTabsCall).toEqual(
         expect.arrayContaining([
           tabNotToWake,

@@ -1,13 +1,6 @@
 import { SnoozeCommand, SnoozedTab } from '../types';
-import { calculateNextWakeTime } from '../utils/recurrence';
 import { validTab } from '../utils/snoozes';
-
-function allocate(ids: Set<number>) {
-  let id = Date.now() * 1000 + Math.floor(Math.random() * 1000);
-  while (ids.has(id)) id += 1;
-  ids.add(id);
-  return id;
-}
+import { allocate, wake } from './wake';
 
 async function save(
   tabs: SnoozedTab[],
@@ -19,6 +12,7 @@ async function save(
     // Schedule before committing. Alarm callbacks run behind this command.
     await changes.reduce(async (pending, tab) => {
       await pending;
+      if (tab.wakeStatus) return;
       attempted.push(tab);
       await chrome.alarms.create(`snoozed-tab-${tab.id}`, {
         when: tab.wakeTime,
@@ -85,20 +79,12 @@ export default async function applyCommand(command: SnoozeCommand) {
     return;
   }
   if (command.type === 'wake') {
-    if (!current.url) throw new Error('This snooze has no URL.');
-    await chrome.tabs.create({ url: current.url });
-    if (current.isRecurring && current.recurrencePattern) {
-      const next = await calculateNextWakeTime(
-        current.recurrencePattern,
-        new Date(Math.max(Date.now(), current.wakeTime + 1))
+    const { opened } = await wake(tabs, current);
+    if (!opened)
+      throw new Error(
+        'Could not open this page. Retry from Manage Snoozed Tabs.'
       );
-      if (next) {
-        const updated = { ...current, wakeTime: next, id: allocate(ids) };
-        await save([...remaining, updated], [updated], tabs);
-        await chrome.alarms.clear(`snoozed-tab-${current.id}`);
-        return;
-      }
-    }
+    return;
   }
   await chrome.storage.local.set({ snoozedTabs: remaining });
   await chrome.alarms.clear(`snoozed-tab-${current.id}`);
