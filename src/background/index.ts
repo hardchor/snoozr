@@ -2,6 +2,7 @@ import { SnoozedTab } from '../types';
 import { logger, setDebugLoggingPreference } from '../utils/logger';
 import { calculateNextWakeTime } from '../utils/recurrence';
 import { getSnoozrSettings } from '../utils/settings';
+import applyCommand from './commands';
 
 // For easier debugging from the service worker console:
 // eslint-disable-next-line no-restricted-globals
@@ -88,11 +89,16 @@ function setupContextMenu() {
 }
 
 // Initialize extension when installed or updated
-chrome.runtime.onInstalled.addListener(({ reason }) => {
-  if (reason === 'install') {
-    // Set up initial storage only on first install
-    chrome.storage.local.set({ snoozedTabs: [] });
-  }
+chrome.runtime.onMessage.addListener((message, _sender, reply) => {
+  if (!message?.snooze) return false;
+  addTaskToQueue(() => applyCommand(message.snooze)).then(
+    () => reply({ ok: true }),
+    (error) => reply({ ok: false, error: error.message })
+  );
+  return true;
+});
+
+chrome.runtime.onInstalled.addListener(() => {
   setupContextMenu();
 });
 
