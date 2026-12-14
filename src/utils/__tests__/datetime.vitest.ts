@@ -33,9 +33,10 @@ describe('datetime utils', () => {
       // Parse the result - datetime-local strings are interpreted as local time
       const parsed = new Date(result);
 
-      // Verify it's approximately 24 hours from now
+      // Tomorrow can be 23 or 25 hours away.
       // Note: We lose seconds/milliseconds precision in formatting, so allow up to 1 minute difference
-      const expectedMs = now + 24 * 60 * 60 * 1000;
+      const expected = new Date(now);
+      const expectedMs = expected.setDate(expected.getDate() + 1);
       const diff = Math.abs(parsed.getTime() - expectedMs);
       expect(diff).toBeLessThan(60 * 1000); // 1 minute tolerance
     });

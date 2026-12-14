@@ -6,7 +6,7 @@ import EditTabMetaModal from '../../components/EditTabMetaModal';
 import RecurrenceFields from '../../components/RecurrenceFields';
 import { RecurrencePattern } from '../../types';
 import { computeWeekdayIndices, getAllDayIndices } from '../../utils/datetime';
-import { calculateNextWakeTime } from '../../utils/recurrence';
+import { nextOccurrence } from '../../utils/recurrence';
 import changeSnooze from '../../utils/snoozes';
 import { getCurrentTab } from '../../utils/tabs';
 import useSettings from '../../utils/useSettings';
@@ -59,13 +59,7 @@ function RecurringSnoozeView(): React.ReactElement {
   // Set default time and days based on settings
   useEffect(() => {
     const now = new Date();
-    setTime(
-      `${now.getHours().toString().padStart(2, '0')}:${now
-        .getMinutes()
-        .toString()
-        .padStart(2, '0')}`
-    );
-    setDayOfMonth(now.getDate());
+
     if (recurrenceType === 'weekdays') {
       const weekdays = computeWeekdayIndices(
         settings.startOfWeek,
@@ -89,24 +83,29 @@ function RecurringSnoozeView(): React.ReactElement {
     }
   };
 
+  const recurrencePattern: RecurrencePattern = {
+    type: recurrenceType,
+    time,
+    daysOfWeek: selectedDays,
+  };
+  if (recurrenceType === 'monthly') {
+    recurrencePattern.dayOfMonth = dayOfMonth;
+  }
+  if (endDate) {
+    recurrencePattern.endDate = new Date(endDate).getTime();
+  }
+
+  const firstWakeTimeMs = nextOccurrence(
+    recurrencePattern,
+    new Date(),
+    settings
+  );
   const handleSnooze = async (): Promise<void> => {
-    if (!activeTab || !activeTab.id) return;
-
-    // Create the recurrence pattern
-    const recurrencePattern: RecurrencePattern = {
-      type: recurrenceType,
-      time,
-      daysOfWeek: selectedDays,
-    };
-    if (recurrenceType === 'monthly') {
-      recurrencePattern.dayOfMonth = dayOfMonth;
+    if (!activeTab?.id) return;
+    if (!firstWakeTimeMs) {
+      setError('Select a future occurrence.');
+      return;
     }
-    if (endDate) {
-      recurrencePattern.endDate = new Date(endDate).getTime();
-    }
-
-    const firstWakeTimeMs = await calculateNextWakeTime(recurrencePattern);
-    if (!firstWakeTimeMs) return;
 
     const titleFromEditor = editedTitle.trim();
     const noteFromEditor = editedNote.trim();
@@ -237,6 +236,11 @@ function RecurringSnoozeView(): React.ReactElement {
             }}
           />
 
+          <p className='text-sm' aria-live='polite'>
+            {firstWakeTimeMs
+              ? `Next: ${new Date(firstWakeTimeMs).toLocaleString()}`
+              : 'Select a future occurrence.'}
+          </p>
           <div className='card-actions mt-4'>
             <button
               type='button'

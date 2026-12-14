@@ -36,6 +36,15 @@ export default async function applyCommand(command: SnoozeCommand) {
   const { snoozedTabs: tabs = [] } = (await chrome.storage.local.get(
     'snoozedTabs'
   )) as { snoozedTabs?: SnoozedTab[] };
+  if (command.type === 'create' || command.type === 'edit') {
+    const { wakeTime } = command.type === 'create' ? command.tab : command;
+    if (
+      !Number.isFinite(wakeTime) ||
+      wakeTime <= Date.now() ||
+      Number.isNaN(new Date(wakeTime).getTime())
+    )
+      throw new Error('Choose a valid future time.');
+  }
   const ids = new Set(tabs.map((t) => t.id));
   if (command.type === 'create') {
     const tab = { ...command.tab, id: allocate(ids) };

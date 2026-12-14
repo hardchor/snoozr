@@ -1,88 +1,62 @@
-/* eslint-disable import/prefer-default-export */
 import { RecurrencePattern } from '../types';
 import { computeWeekdayIndices } from './datetime';
 import { getSnoozrSettings, SnoozrSettings } from './settings';
 
-/**
- * Calculates the next wake time for a recurring snooze pattern.
- * Returns a timestamp in ms, or null if no more occurrences.
- * Accepts optional user settings for startOfDay, startOfWeek, startOfWeekend.
- */
+// End dates have always been stored as the UTC encoding of a calendar
+// date (YYYY-MM-DD), not as an instant at which alarms must stop.
+export function nextOccurrence(
+  pattern: RecurrencePattern,
+  now: Date,
+  settings: SnoozrSettings
+): number | null {
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(pattern.time)) return null;
+  if (pattern.endDate !== undefined && !Number.isFinite(pattern.endDate))
+    return null;
+  if (
+    pattern.type === 'monthly' &&
+    (!Number.isInteger(pattern.dayOfMonth) ||
+      Number(pattern.dayOfMonth) < 1 ||
+      Number(pattern.dayOfMonth) > 31)
+  )
+    return null;
+  const [hour, minute] = pattern.time.split(':').map(Number);
+  const { type, dayOfMonth = 1, endDate } = pattern;
+  const eligible =
+    type === 'weekdays'
+      ? computeWeekdayIndices(settings.startOfWeek, settings.startOfWeekend)
+      : pattern.daysOfWeek;
+  const monthly = type === 'monthly';
+  for (let offset = 0; offset <= (monthly ? 1 : 7); offset += 1) {
+    const year = now.getFullYear();
+    const month = now.getMonth();
+    const date = new Date(year, month, now.getDate() + offset, hour, minute);
+    if (monthly) {
+      const last = new Date(year, month + offset + 1, 0).getDate();
+      date.setFullYear(year, month + offset, Math.min(last, dayOfMonth));
+      date.setHours(hour, minute, 0, 0);
+    }
+    if (
+      endDate !== undefined &&
+      Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) > endDate
+    )
+      return null;
+    if (
+      date > now &&
+      (monthly || type === 'daily' || eligible?.includes(date.getDay()))
+    )
+      return date.getTime();
+  }
+  return null;
+}
+
 export async function calculateNextWakeTime(
-  recurrencePattern: RecurrencePattern,
+  pattern: RecurrencePattern,
   afterDate?: Date,
   settings?: SnoozrSettings
-): Promise<number | null> {
-  const userSettings = settings || (await getSnoozrSettings());
-  const now = afterDate || new Date();
-  const [hours, minutes] = (
-    recurrencePattern.time ||
-    `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`
-  )
-    .split(':')
-    .map(Number);
-
-  // Check if we've reached the end date
-  if (recurrencePattern.endDate && now.getTime() >= recurrencePattern.endDate) {
-    return null; // No more occurrences
-  }
-
-  // Set nextWakeTime to the afterDate (or now) as the base date
-  const nextWakeTime = new Date(now.getTime());
-  nextWakeTime.setHours(hours, minutes, 0, 0);
-
-  switch (recurrencePattern.type) {
-    case 'daily':
-      if (nextWakeTime.getTime() <= now.getTime()) {
-        nextWakeTime.setDate(nextWakeTime.getDate() + 1);
-      }
-      break;
-    case 'weekdays': {
-      // Use userSettings to determine which days are considered weekdays
-      // Default: [1,2,3,4,5] (Monday-Friday), but allow user to customize if desired
-      const weekdays = computeWeekdayIndices(
-        userSettings.startOfWeek,
-        userSettings.startOfWeekend
-      );
-      nextWakeTime.setDate(nextWakeTime.getDate() + 1);
-      while (!weekdays.includes(nextWakeTime.getDay())) {
-        nextWakeTime.setDate(nextWakeTime.getDate() + 1);
-      }
-      break;
-    }
-    case 'weekly': {
-      const daysOfWeek =
-        recurrencePattern.daysOfWeek && recurrencePattern.daysOfWeek.length > 0
-          ? recurrencePattern.daysOfWeek
-          : [now.getDay()]; // Fallback to current weekday only if not set
-      const currentDay = now.getDay();
-      const sortedDays = [...daysOfWeek].sort((a, b) => a - b);
-      if (
-        sortedDays.includes(currentDay) &&
-        nextWakeTime.getTime() > now.getTime()
-      ) {
-        // Use today
-      } else {
-        const nextDayIndex = sortedDays.findIndex((day) => day > currentDay);
-        if (nextDayIndex !== -1) {
-          const daysToAdd = sortedDays[nextDayIndex] - currentDay;
-          nextWakeTime.setDate(now.getDate() + daysToAdd);
-        } else {
-          const daysToAdd = 7 - currentDay + sortedDays[0];
-          nextWakeTime.setDate(now.getDate() + daysToAdd);
-        }
-      }
-      break;
-    }
-    case 'monthly': {
-      nextWakeTime.setDate(recurrencePattern.dayOfMonth || 1);
-      if (nextWakeTime.getTime() <= now.getTime()) {
-        nextWakeTime.setMonth(nextWakeTime.getMonth() + 1);
-      }
-      break;
-    }
-    default:
-      return null;
-  }
-  return nextWakeTime.getTime();
+) {
+  return nextOccurrence(
+    pattern,
+    afterDate || new Date(),
+    settings || (await getSnoozrSettings())
+  );
 }

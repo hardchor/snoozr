@@ -11,6 +11,7 @@ import {
   formatHumanFriendlyDate,
   formatTimeInputHM,
   getAllDayIndices,
+  parseLocalTime,
 } from '../utils/datetime';
 import { calculateNextWakeTime } from '../utils/recurrence';
 import { SnoozrSettings } from '../utils/settings';
@@ -36,6 +37,7 @@ function Options(): React.ReactElement {
   const [importModalOpen, setImportModalOpen] = useState(false);
   useTheme();
   // Edit modal state
+  const [editError, setEditError] = useState('');
   const [editingTab, setEditingTab] = useState<SnoozedTab | null>(null);
   const [editedTitle, setEditedTitle] = useState<string>('');
   const [editedNote, setEditedNote] = useState<string>('');
@@ -167,10 +169,11 @@ function Options(): React.ReactElement {
 
   const formatDateForInput = (timestamp?: number): string => {
     if (!timestamp) return '';
-    return formatDateInputYMD(new Date(timestamp));
+    return new Date(timestamp).toISOString().slice(0, 10);
   };
 
   const openEditTab = (tab: SnoozedTab): void => {
+    setEditError('');
     setEditingTab(tab);
     setEditedTitle(tab.title || '');
     setEditedNote(tab.note || '');
@@ -235,7 +238,7 @@ function Options(): React.ReactElement {
   const saveEditedRecurrence = async (): Promise<void> => {
     if (!editingTab) return;
     try {
-      let wakeTime: number | null = new Date(oneTimeDate).getTime();
+      let wakeTime: number | null = parseLocalTime(oneTimeDate);
       let recurrencePattern: RecurrencePattern | undefined;
       if (editingTab.isRecurring) {
         recurrencePattern = {
@@ -248,8 +251,8 @@ function Options(): React.ReactElement {
         if (endDate) recurrencePattern.endDate = new Date(endDate).getTime();
         wakeTime = await calculateNextWakeTime(recurrencePattern);
       }
-      if (!wakeTime || !Number.isFinite(wakeTime))
-        throw new Error('Select a valid wake time.');
+      if (!wakeTime || !Number.isFinite(wakeTime) || wakeTime <= Date.now())
+        throw new Error('Choose a valid future time.');
       await changeSnooze({
         type: 'edit',
         id: editingTab.id,
@@ -260,7 +263,9 @@ function Options(): React.ReactElement {
       });
       closeEditRecurring();
     } catch (error) {
-      reportError(error);
+      setEditError(
+        error instanceof Error ? error.message : 'Could not save this snooze.'
+      );
     }
   };
 
@@ -412,6 +417,11 @@ function Options(): React.ReactElement {
           )}
 
           <form className='space-y-3' onSubmit={(e) => e.preventDefault()}>
+            {editError && (
+              <div role='alert' className='alert alert-error'>
+                {editError}
+              </div>
+            )}
             {editingTab?.isRecurring ? (
               <RecurrenceFields
                 recurrenceType={recurrenceType}

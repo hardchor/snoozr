@@ -88,7 +88,7 @@ export function calculatePresetWakeTime(
       const today = new Date(nowMs);
       const [h, m] = settings.endOfDay.split(':').map(Number);
       today.setHours(h, m, 0, 0);
-      if (today.getTime() < nowMs) {
+      if (today.getTime() <= nowMs) {
         // endOfDay has passed, schedule for tomorrow at endOfDay
         const tomorrow = new Date(nowMs);
         tomorrow.setDate(tomorrow.getDate() + 1);
@@ -114,7 +114,7 @@ export function calculatePresetWakeTime(
       const [h, m] = settings.startOfDay.split(':').map(Number);
       targetDate.setHours(h, m, 0, 0);
       // If the calculated time is still in the past, add another week
-      if (targetDate.getTime() < nowMs) {
+      if (targetDate.getTime() <= nowMs) {
         targetDate.setDate(targetDate.getDate() + 7);
       }
       return targetDate.getTime();
@@ -129,7 +129,7 @@ export function calculatePresetWakeTime(
       const [h, m] = settings.startOfDay.split(':').map(Number);
       targetDate.setHours(h, m, 0, 0);
       // If the calculated time is still in the past, add another week
-      if (targetDate.getTime() < nowMs) {
+      if (targetDate.getTime() <= nowMs) {
         targetDate.setDate(targetDate.getDate() + 7);
       }
       return targetDate.getTime();
@@ -223,8 +223,7 @@ export function buildPresetTitle(
             currentDay < settings.startOfWeek
           : currentDay >= settings.startOfWeekend ||
             currentDay < settings.startOfWeek;
-      // If we're currently in the weekend, it will schedule for next weekend
-      if (isCurrentlyInWeekend) {
+      if (isCurrentlyInWeekend && !isSameDate(wakeDate, nowDate)) {
         adjustedTemplate = adjustedTemplate.replace(
           'This Weekend',
           'Next Weekend'

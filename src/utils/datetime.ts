@@ -103,6 +103,14 @@ export const formatTimeInputHM = (date: Date): string => {
 };
 
 export const nextDayForDatetimeLocal = (nowMs: number = Date.now()): string => {
-  const next = new Date(nowMs + 24 * 60 * 60 * 1000);
+  const next = new Date(nowMs);
+  next.setDate(next.getDate() + 1);
   return `${formatDateInputYMD(next)}T${formatTimeInputHM(next)}`;
 };
+
+export function parseLocalTime(input: string) {
+  const date = new Date(input);
+  return `${formatDateInputYMD(date)}T${formatTimeInputHM(date)}` === input
+    ? date.getTime()
+    : NaN;
+}

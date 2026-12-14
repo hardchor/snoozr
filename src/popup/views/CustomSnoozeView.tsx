@@ -4,7 +4,7 @@ import { Pencil } from 'lucide-react';
 
 import EditTabMetaModal from '../../components/EditTabMetaModal';
 import OneTimeSnoozeFields from '../../components/OneTimeSnoozeFields';
-import { nextDayForDatetimeLocal } from '../../utils/datetime';
+import { nextDayForDatetimeLocal, parseLocalTime } from '../../utils/datetime';
 import changeSnooze from '../../utils/snoozes';
 import { getCurrentTab } from '../../utils/tabs';
 
@@ -45,7 +45,7 @@ function CustomSnoozeView(): React.ReactElement {
   const handleSnooze = async (): Promise<void> => {
     if (!activeTab || !activeTab.id) return;
 
-    const wakeTime = new Date(customDate).getTime();
+    const wakeTime = parseLocalTime(customDate);
 
     const titleFromEditor = editedTitle.trim();
     const noteFromEditor = editedNote.trim();
