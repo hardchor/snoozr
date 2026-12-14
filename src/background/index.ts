@@ -50,10 +50,6 @@ chrome.runtime.onMessage.addListener((message, _sender, reply) => {
   return true;
 });
 
-chrome.runtime.onInstalled.addListener(() => {
-  setupContextMenu();
-});
-
 chrome.runtime.onStartup.addListener(() => {
   setupContextMenu();
 });
@@ -123,38 +119,65 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   }
 });
 
+// Allow ordinary alarm delivery jitter. Startup always catches up quietly.
+const lateAfterMs = 60_000;
+
+async function repair(tabs: SnoozedTab[]) {
+  if (!tabs.length) return;
+  const existing = await chrome.alarms.getAll().catch((error) => {
+    logger.warn('Rebuilding alarms after lookup failed', { error });
+    return [];
+  });
+  const times = new Map(
+    existing.map((alarm) => [alarm.name, alarm.scheduledTime])
+  );
+  await Promise.all(
+    tabs
+      .filter((tab) => times.get(`snoozed-tab-${tab.id}`) !== tab.wakeTime)
+      .map(schedule)
+  );
+}
+
 async function processWakes(id?: number) {
   const data = await chrome.storage.local.get('snoozedTabs');
   let tabs: SnoozedTab[] = data.snoozedTabs || [];
-
-  const due = tabs.filter(
-    (t) =>
-      !t.wakeStatus &&
-      (id === undefined ? t.wakeTime <= Date.now() : t.id === id)
-  );
-  const future = tabs.filter((t) => !t.wakeStatus && !due.includes(t));
-  const settings = due.length ? await getSnoozrSettings() : undefined;
-  const unique = Array.from(new Set(due.map((t) => t.id)));
-  await unique.reduce(async (pending, key) => {
+  const now = Date.now();
+  const scheduled = tabs.filter((t) => !t.wakeStatus);
+  const due = scheduled.filter((t) => t.wakeTime <= now);
+  const unique = Array.from(new Map(due.map((t) => [t.id, t])).values());
+  if (id === undefined) await repair(scheduled.filter((t) => t.wakeTime > now));
+  if (!unique.length) return;
+  const windows = await chrome.windows.getAll({ windowTypes: ['normal'] });
+  if (!windows.length) return;
+  const settings = await getSnoozrSettings();
+  const first = unique[0];
+  const catchUp =
+    id !== first.id || unique.length > 1 || now - first.wakeTime >= lateAfterMs;
+  let opened = 0;
+  await unique.reduce(async (pending, tab) => {
     await pending;
-    const tab = due.find((t) => t.id === key);
-    if (!tab || !settings) return;
-    const result = await wake(tabs, tab, !settings.openInBg);
+    const result = await wake(tabs, tab, !catchUp && !settings.openInBg);
     tabs = result.tabs;
-    if (result.opened && id !== undefined) {
-      try {
-        await chrome.notifications.create({
-          type: 'basic',
-          iconUrl: 'icons/icon128.png',
-          title: 'Tab Awakened!',
-          message: `Your ${tab.isRecurring ? 'recurring' : 'snoozed'} tab "${tab.title}" is now open.${tab.note ? `\nNote: ${tab.note.slice(0, 180)}` : ''}`,
-        });
-      } catch (error) {
-        logger.warn('Could not show notification', { error });
-      }
-    }
+    if (result.opened) opened += 1;
   }, Promise.resolve());
-  if (id === undefined) await Promise.all(future.map(schedule));
+  if (!opened && unique.length === 1) return;
+  const note = first.note ? `\nNote: ${first.note.slice(0, 180)}` : '';
+  const failed = unique.length - opened;
+  const summary = `${opened} opened${failed ? `, ${failed} ${failed === 1 ? 'needs' : 'need'} attention` : ''}.`;
+  const message =
+    unique.length > 1
+      ? summary
+      : `Your ${first.isRecurring ? 'recurring' : 'snoozed'} tab "${first.title}" is now open.${note}`;
+  try {
+    await chrome.notifications.create({
+      type: 'basic',
+      iconUrl: 'icons/icon128.png',
+      title: unique.length > 1 ? 'Snoozr' : 'Tab Awakened!',
+      message,
+    });
+  } catch (error) {
+    logger.warn('Could not show notification', { error });
+  }
 }
 
 function enqueueWakes(id?: number) {
@@ -168,3 +191,19 @@ chrome.alarms.onAlarm.addListener((alarm) => {
     enqueueWakes(Number(alarm.name.slice('snoozed-tab-'.length)));
 });
 chrome.runtime.onStartup.addListener(() => enqueueWakes());
+
+chrome.windows.onCreated.addListener((win) =>
+  win.type === 'normal' ? enqueueWakes() : undefined
+);
+
+chrome.runtime.onInstalled.addListener(() => {
+  setupContextMenu();
+  return enqueueWakes();
+});
+
+// A worker can start for an on-time alarm. Repair missing timers here
+// without consuming that event or overriding its foreground preference.
+addTaskToQueue(async () => {
+  const { snoozedTabs = [] } = await chrome.storage.local.get('snoozedTabs');
+  await repair(snoozedTabs.filter((tab: SnoozedTab) => !tab.wakeStatus));
+}).catch((error) => logger.error('Alarm repair failed', { error }));

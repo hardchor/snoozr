@@ -19,6 +19,9 @@ const mockStorageLocalGet = vi.fn();
 const mockStorageLocalSet = vi.fn();
 const mockNotificationsCreate = vi.fn();
 
+const registerWindow = vi.fn();
+const getWindows = vi.fn().mockResolvedValue([{ type: 'normal' }]);
+const getAlarms = vi.fn().mockResolvedValue([]);
 const registerMessage = vi.fn();
 const removeSource = vi.fn();
 function send(command: unknown) {
@@ -31,7 +34,9 @@ let alarmListenerCallback: AlarmCallback | undefined;
 let startupListenerCallback: StartupCallback | undefined;
 
 global.chrome = {
+  windows: { getAll: getWindows, onCreated: { addListener: registerWindow } },
   alarms: {
+    getAll: getAlarms,
     onAlarm: {
       addListener: vi.fn((callback: AlarmCallback) => {
         alarmListenerCallback = callback;
@@ -215,6 +220,93 @@ describe('Background Script', () => {
       expect(mockTabsCreate).toHaveBeenCalledTimes(1);
       await send({ type: 'wake', id: a.id });
       expect(stored).toEqual([]);
+    });
+    it('opens five overdue pages once in the background with one summary even if the alarm wins', async () => {
+      stored = Array.from({ length: 5 }, (_, i) => ({
+        ...a,
+        id: 42 + i,
+        url: `https://example.org/${i}`,
+      }));
+      vi.mocked(getSnoozrSettings).mockResolvedValue({
+        openInBg: false,
+      } as SnoozrSettings);
+      alarmListenerCallback?.({ name: 'snoozed-tab-42', scheduledTime: 2 });
+      await startupListenerCallback?.();
+      expect(mockTabsCreate).toHaveBeenCalledTimes(5);
+      expect(
+        mockTabsCreate.mock.calls.every(([args]) => args.active === false)
+      ).toBe(true);
+      expect(mockNotificationsCreate).toHaveBeenCalledTimes(1);
+      expect(mockNotificationsCreate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: expect.stringContaining('5 opened'),
+        })
+      );
+      expect(stored).toEqual([]);
+    });
+    it('waits for a profile window at 15:00 then opens the 10:00 occurrence only once', async () => {
+      vi.useFakeTimers();
+      try {
+        vi.setSystemTime(new Date(2026, 11, 14, 15));
+        stored = [
+          {
+            ...a,
+            wakeTime: new Date(2026, 11, 14, 10).getTime(),
+            isRecurring: true,
+            recurrencePattern: { type: 'daily', time: '10:00' },
+          },
+        ];
+        getWindows.mockResolvedValueOnce([]);
+        await startupListenerCallback?.();
+        expect(mockTabsCreate).not.toHaveBeenCalled();
+        await registerWindow.mock.calls[0][0]({ type: 'normal' });
+        alarmListenerCallback?.({ name: 'snoozed-tab-42', scheduledTime: 2 });
+        await startupListenerCallback?.();
+        expect(mockTabsCreate).toHaveBeenCalledTimes(1);
+        expect(stored).toEqual([
+          expect.objectContaining({
+            wakeTime: new Date(2026, 11, 15, 10).getTime(),
+          }),
+        ]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+    it('repairs missing alarms after updates but never opens a rescheduled page early', async () => {
+      const future = Date.now() + 3600000;
+      stored = [
+        { ...a, wakeTime: future },
+        { ...b, id: 101, wakeTime: future },
+      ];
+      getAlarms.mockResolvedValueOnce([
+        { name: 'snoozed-tab-101', scheduledTime: future },
+      ]);
+      await vi.mocked(chrome.runtime.onInstalled.addListener).mock.calls[0][0]({
+        reason: 'update',
+      } as chrome.runtime.InstalledDetails);
+      expect(mockAlarmsCreate).toHaveBeenCalledTimes(1);
+      expect(mockAlarmsCreate).toHaveBeenCalledWith('snoozed-tab-42', {
+        when: future,
+      });
+      alarmListenerCallback?.({ name: 'snoozed-tab-42', scheduledTime: 2 });
+      await startupListenerCallback?.();
+      expect(mockTabsCreate).not.toHaveBeenCalled();
+    });
+    it('reports partial success even if future alarm inspection fails', async () => {
+      stored = [
+        ...Array.from({ length: 5 }, (_, i) => ({ ...a, id: 42 + i })),
+        { ...a, id: 50, wakeTime: Date.now() + 3600000 },
+      ];
+      getAlarms.mockRejectedValueOnce(new Error('unavailable'));
+      mockTabsCreate.mockRejectedValueOnce(new Error('offline'));
+      await startupListenerCallback?.();
+      expect(mockNotificationsCreate).toHaveBeenCalledWith(
+        expect.objectContaining({ message: '4 opened, 1 needs attention.' })
+      );
+      expect(stored).toEqual([
+        { ...a, id: 50, wakeTime: expect.any(Number) },
+        { ...a, wakeStatus: 'failed' },
+      ]);
     });
     it('keeps B and its alarm when a stale manager deletes A', async () => {
       await Promise.all([
@@ -466,7 +558,7 @@ describe('Background Script', () => {
       expect(firstSetArg.snoozedTabs).toEqual([tabNotToWake]);
     });
 
-    it('should create tabs with active: true if openInBg is false', async () => {
+    it('keeps the active tab on startup even with a foreground preference', async () => {
       const settingsFg2: SnoozrSettings = {
         startOfDay: '09:00',
         endOfDay: '18:00',
@@ -487,7 +579,7 @@ describe('Background Script', () => {
       expect(getSnoozrSettings).toHaveBeenCalledTimes(1);
       expect(mockTabsCreate).toHaveBeenCalledWith({
         url: tabToWake1.url,
-        active: true,
+        active: false,
       });
     });
 
@@ -567,7 +659,7 @@ describe('Background Script', () => {
         }
       );
 
-      // open in foreground for determinism
+      // Startup must override the foreground preference
       vi.mocked(getSnoozrSettings).mockResolvedValue({
         startOfDay: '09:00',
         endOfDay: '18:00',
@@ -603,7 +695,7 @@ describe('Background Script', () => {
       expect(mockTabsCreate).toHaveBeenCalledTimes(1);
       expect(mockTabsCreate).toHaveBeenNthCalledWith(1, {
         url: overdue.url,
-        active: true,
+        active: false,
       });
     });
   });
@@ -704,7 +796,7 @@ describe('Background Script', () => {
       expect(mockTabsCreate).toHaveBeenCalledTimes(1);
       expect(mockTabsCreate).toHaveBeenCalledWith({
         url: overdue.url,
-        active: true,
+        active: false,
       });
     });
   });
