@@ -387,6 +387,18 @@ describe('Background Script', () => {
         expect(mockAlarmsCreate).not.toHaveBeenCalled();
       }
     );
+    it('includes notes for successful pages in the single catch-up summary', async () => {
+      stored = [
+        { ...a, note: 'not opened' },
+        { ...a, id: 9, title: 'Report', note: 'Compare prices' },
+      ];
+      mockTabsCreate.mockRejectedValueOnce(new Error('offline'));
+      await startupListenerCallback?.();
+      expect(mockNotificationsCreate).toHaveBeenCalledTimes(1);
+      expect(mockNotificationsCreate.mock.calls[0][0].message).toBe(
+        '1 opened, 1 needs attention.\nReport: Compare prices'
+      );
+    });
     it('keeps B and its alarm when a stale manager deletes A', async () => {
       await Promise.all([
         send({ type: 'create', source: 42, tab: b }),

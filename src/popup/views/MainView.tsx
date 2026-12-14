@@ -24,43 +24,29 @@ import EditTabMetaModal from '../../components/EditTabMetaModal';
 import { SnoozeOption } from '../../types';
 import { buildPresetTitle, calculatePresetWakeTime } from '../../utils/presets';
 import changeSnooze from '../../utils/snoozes';
-import { getCurrentTab } from '../../utils/tabs';
 import useSettings from '../../utils/useSettings';
 import useSnoozePresets from '../../utils/useSnoozePresets';
 import useTheme from '../../utils/useTheme';
+import { useDraft } from '../draft';
 
 function MainView(): React.ReactElement {
   const [error, setError] = useState('');
-  const [activeTab, setActiveTab] = useState<chrome.tabs.Tab | null>(null);
-  const [loading, setLoading] = useState(true);
+  const {
+    activeTab,
+    loading,
+    editedTitle,
+    setEditedTitle,
+    editedNote,
+    setEditedNote,
+  } = useDraft();
   const { theme, toggleTheme } = useTheme();
   const [settings] = useSettings();
   const [presets] = useSnoozePresets();
   const [isEditing, setIsEditing] = useState(false);
-  const [editedTitle, setEditedTitle] = useState<string>('');
-  const [editedNote, setEditedNote] = useState<string>('');
-  const toggleEdit = (): void => {
-    setIsEditing((prev) => {
-      const next = !prev;
-      if (next && !editedTitle && activeTab?.title) {
-        setEditedTitle(activeTab.title);
-      }
-      return next;
-    });
+  const toggleEdit = () => {
+    if (!editedTitle && activeTab?.title) setEditedTitle(activeTab.title);
+    setIsEditing(true);
   };
-
-  useEffect(() => {
-    const fetchTab = async (): Promise<void> => {
-      try {
-        const tab = await getCurrentTab();
-        setActiveTab(tab);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchTab();
-  }, []);
 
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
