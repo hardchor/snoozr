@@ -152,6 +152,7 @@ function RecurrenceFields({
 
       {recurrenceType === 'monthly' && (
         <fieldset className='fieldset'>
+          {dayOfMonth > 28 && <p>Shorter months use their last day.</p>}
           <label className='label' htmlFor={ids.dayOfMonthId}>
             Day of Month
           </label>

@@ -3,10 +3,7 @@ import { type ComponentType } from 'react';
 export interface SnoozeOption {
   id: string;
   label: string;
-  hours?: number;
-  days?: number;
-  custom?: boolean;
-  calculateTime?: () => number;
+  wakeTime: number;
   icon?: ComponentType<{ className?: string; strokeWidth?: number }>;
 }
 

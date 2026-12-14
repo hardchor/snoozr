@@ -125,7 +125,11 @@ describe('Background Script', () => {
 
   describe('manager and popup', () => {
     const a = { id: 42, url: 'https://a.example', createdAt: 1, wakeTime: 2 };
-    const b = { url: 'https://b.example', createdAt: 1, wakeTime: 3 };
+    const b = {
+      url: 'https://b.example',
+      createdAt: 1,
+      wakeTime: Date.now() + 60000,
+    };
     let stored: SnoozedTab[];
     beforeEach(() => {
       stored = [a];
@@ -157,8 +161,16 @@ describe('Background Script', () => {
     it('preserves new records through edit, merge and manual wake', async () => {
       await send({ type: 'create', source: 42, tab: b });
       const added = stored[1];
-      await send({ type: 'edit', id: 42, title: 'new', wakeTime: 5 });
-      expect(stored).toEqual([{ ...a, title: 'new', wakeTime: 5 }, added]);
+      await send({
+        type: 'edit',
+        id: 42,
+        title: 'new',
+        wakeTime: b.wakeTime + 1,
+      });
+      expect(stored).toEqual([
+        { ...a, title: 'new', wakeTime: b.wakeTime + 1 },
+        added,
+      ]);
       await send({ type: 'merge', tabs: [a] });
       expect(new Set(stored.map((t) => t.id)).size).toBe(3);
       await send({ type: 'wake', id: 42 });
@@ -361,6 +373,20 @@ describe('Background Script', () => {
         vi.useRealTimers();
       }
     });
+    it.each([undefined, NaN, 0, -1])(
+      'rejects invalid create and edit times: %s',
+      async (wakeTime) => {
+        expect(
+          await send({ type: 'create', source: 42, tab: { ...b, wakeTime } })
+        ).toMatchObject({ ok: false });
+        expect(await send({ type: 'edit', id: 42, wakeTime })).toMatchObject({
+          ok: false,
+        });
+        expect(stored).toEqual([a]);
+        expect(removeSource).not.toHaveBeenCalled();
+        expect(mockAlarmsCreate).not.toHaveBeenCalled();
+      }
+    );
     it('keeps B and its alarm when a stale manager deletes A', async () => {
       await Promise.all([
         send({ type: 'create', source: 42, tab: b }),
@@ -369,11 +395,16 @@ describe('Background Script', () => {
       expect(stored).toEqual([{ ...b, id: expect.any(Number) }]);
       expect(stored[0].id).not.toBe(42);
       const name = `snoozed-tab-${stored[0].id}`;
-      expect(mockAlarmsCreate).toHaveBeenCalledWith(name, { when: 3 });
-      await alarmListenerCallback?.({ name, scheduledTime: 3 });
-      await new Promise<void>((resolve) => {
-        setTimeout(resolve, 10);
-      });
+      expect(mockAlarmsCreate).toHaveBeenCalledWith(name, { when: b.wakeTime });
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(b.wakeTime);
+      try {
+        await alarmListenerCallback?.({ name, scheduledTime: b.wakeTime });
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, 10);
+        });
+      } finally {
+        clock.mockRestore();
+      }
       expect(mockTabsCreate).toHaveBeenCalledTimes(1);
       expect(mockTabsCreate).toHaveBeenCalledWith(
         expect.objectContaining({ url: b.url })

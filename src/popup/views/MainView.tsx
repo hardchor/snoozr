@@ -62,9 +62,14 @@ function MainView(): React.ReactElement {
     fetchTab();
   }, []);
 
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
   const snoozeOptions: SnoozeOption[] = presets.map((preset) => {
-    const label = buildPresetTitle(preset, settings, Date.now());
-    const calculateTime = () => calculatePresetWakeTime(preset, settings);
+    const label = buildPresetTitle(preset, settings, now);
+    const wakeTime = calculatePresetWakeTime(preset, settings, now);
     // Map icon name to lucide icon component
     const iconMap: Record<
       string,
@@ -88,8 +93,7 @@ function MainView(): React.ReactElement {
     return {
       id: preset.id,
       label,
-      custom: true,
-      calculateTime,
+      wakeTime,
       icon: iconMap[preset.icon || 'clock'],
     };
   });
@@ -97,17 +101,7 @@ function MainView(): React.ReactElement {
   const handleSnooze = async (option: SnoozeOption): Promise<void> => {
     if (!activeTab || !activeTab.id) return;
 
-    let wakeTime: number;
-    if (option.calculateTime) {
-      wakeTime = option.calculateTime();
-    } else {
-      const now = Date.now();
-      wakeTime =
-        now +
-        (option.hours ? option.hours * 60 * 60 * 1000 : 0) +
-        (option.days ? option.days * 24 * 60 * 60 * 1000 : 0);
-    }
-
+    const { wakeTime } = option;
     const titleFromEditor = editedTitle.trim();
     const noteFromEditor = editedNote.trim();
     const tabInfo = {
@@ -239,7 +233,17 @@ function MainView(): React.ReactElement {
                     strokeWidth={2}
                   />
                 )}
-                {option.label}
+                <span className='text-left leading-tight'>
+                  {option.label}
+                  <span className='block text-xs font-normal'>
+                    {Number.isFinite(option.wakeTime) && option.wakeTime > now
+                      ? new Date(option.wakeTime).toLocaleString(undefined, {
+                          dateStyle: 'medium',
+                          timeStyle: 'short',
+                        })
+                      : 'Invalid time'}
+                  </span>
+                </span>
               </button>
             </div>
           ))}
