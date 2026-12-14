@@ -14,6 +14,7 @@ import {
 } from '../utils/datetime';
 import { calculateNextWakeTime } from '../utils/recurrence';
 import { SnoozrSettings } from '../utils/settings';
+import changeSnooze, { parseBackup } from '../utils/snoozes';
 import useSettings from '../utils/useSettings';
 import useSnoozePresets from '../utils/useSnoozePresets';
 import useTheme from '../utils/useTheme';
@@ -103,46 +104,15 @@ function Options(): React.ReactElement {
   const importSnoozedTabsFromFile = async (file: File): Promise<void> => {
     try {
       const text = await file.text();
-      let snoozedTabsArray: SnoozedTab[] | null = null;
-
-      try {
-        const parsed = JSON.parse(text) as SnoozedTabsExport | SnoozedTab[];
-        if (Array.isArray(parsed)) {
-          snoozedTabsArray = parsed;
-        } else if (
-          parsed &&
-          typeof parsed === 'object' &&
-          Array.isArray((parsed as SnoozedTabsExport).snoozedTabs)
-        ) {
-          snoozedTabsArray = (parsed as SnoozedTabsExport).snoozedTabs;
-        }
-      } catch {
-        setImportStatus({ type: 'error', message: 'Invalid JSON file.' });
-        return;
-      }
-
-      if (!Array.isArray(snoozedTabsArray)) {
-        setImportStatus({
-          type: 'error',
-          message: 'File format not recognized. Expected a Snoozr export JSON.',
-        });
-        return;
-      }
-
-      // Basic validation: keep only items with numeric id and wakeTime
-      const validTabs = snoozedTabsArray.filter(
-        (t) => typeof t?.id === 'number' && typeof t?.wakeTime === 'number'
-      );
-      if (validTabs.length === 0) {
+      const backup = parseBackup(JSON.parse(text));
+      if (!backup.tabs.length) {
         setImportStatus({
           type: 'error',
           message: 'No valid snoozed tabs found in the file.',
         });
         return;
       }
-
-      const skipped = snoozedTabsArray.length - validTabs.length;
-      setPendingImport({ tabs: validTabs, skipped });
+      setPendingImport(backup);
       setImportModalOpen(true);
     } catch (error) {
       console.error('Failed to import snoozed tabs from file:', error);
@@ -150,92 +120,15 @@ function Options(): React.ReactElement {
     }
   };
 
-  const ensureUniqueIds = (
-    tabsToAdd: SnoozedTab[],
-    existingIds: Set<number>
-  ): SnoozedTab[] =>
-    tabsToAdd.map((t) => {
-      let newId = t.id;
-      if (existingIds.has(newId)) {
-        do {
-          newId = Date.now() + Math.floor(Math.random() * 10000);
-        } while (existingIds.has(newId));
-      }
-      existingIds.add(newId);
-      return newId === t.id ? t : { ...t, id: newId };
-    });
-
   const applyImport = async (mode: 'replace' | 'merge'): Promise<void> => {
     if (!pendingImport) return;
     const { tabs, skipped } = pendingImport;
     try {
-      if (mode === 'replace') {
-        // Replace existing tabs
-        await chrome.storage.local.set({ snoozedTabs: tabs });
-        setSnoozedTabs([...tabs].sort((a, b) => a.wakeTime - b.wakeTime));
-
-        // Clear all existing snoozed-tab alarms
-        try {
-          const existingAlarms = await chrome.alarms.getAll();
-          const toClear = existingAlarms
-            .filter((a) => a.name.startsWith('snoozed-tab-'))
-            .map((a) => a.name);
-          await Promise.all(toClear.map((name) => chrome.alarms.clear(name)));
-        } catch {
-          // ignore
-        }
-
-        // Recreate alarms for imported tabs
-        await Promise.all(
-          tabs.map(async (tab) => {
-            try {
-              await chrome.alarms.create(`snoozed-tab-${tab.id}`, {
-                when: tab.wakeTime,
-              });
-            } catch {
-              // ignore
-            }
-          })
-        );
-
-        setImportStatus({
-          type: 'success',
-          message:
-            skipped > 0
-              ? `Imported ${tabs.length} tabs. Skipped ${skipped} invalid entries.`
-              : `Imported ${tabs.length} tabs successfully.`,
-        });
-      } else {
-        // Merge with existing
-        const existing = [...snoozedTabItems];
-        const existingIds = new Set(existing.map((t) => t.id));
-        const adjusted = ensureUniqueIds(tabs, existingIds);
-        const merged = [...existing, ...adjusted];
-
-        await chrome.storage.local.set({ snoozedTabs: merged });
-        setSnoozedTabs([...merged].sort((a, b) => a.wakeTime - b.wakeTime));
-
-        // Create alarms only for the imported (adjusted) tabs
-        await Promise.all(
-          adjusted.map(async (tab) => {
-            try {
-              await chrome.alarms.create(`snoozed-tab-${tab.id}`, {
-                when: tab.wakeTime,
-              });
-            } catch {
-              // ignore
-            }
-          })
-        );
-
-        setImportStatus({
-          type: 'success',
-          message:
-            skipped > 0
-              ? `Merged ${adjusted.length} tabs. Skipped ${skipped} invalid entries.`
-              : `Merged ${adjusted.length} tabs successfully.`,
-        });
-      }
+      await changeSnooze({ type: mode, tabs });
+      setImportStatus({
+        type: 'success',
+        message: `Imported ${tabs.length} tabs. Skipped ${skipped} invalid entries.`,
+      });
     } catch (error) {
       console.error('Failed to apply import:', error);
       setImportStatus({ type: 'error', message: 'Failed to apply import.' });
@@ -247,58 +140,26 @@ function Options(): React.ReactElement {
 
   // Load snoozed tabs on component mount
   useEffect(() => {
+    const update = (
+      changes: Record<string, chrome.storage.StorageChange>,
+      area: string
+    ) => {
+      if (area === 'local' && changes.snoozedTabs) loadSnoozedTabs();
+    };
+    chrome.storage.onChanged.addListener(update);
     loadSnoozedTabs();
+    return () => chrome.storage.onChanged.removeListener(update);
   }, []);
 
-  const wakeTabNow = async (tab: SnoozedTab): Promise<void> => {
-    try {
-      if (tab.url) {
-        // Open the tab immediately
-        await chrome.tabs.create({ url: tab.url });
-        // Cancel the current alarm
-        await chrome.alarms.clear(`snoozed-tab-${tab.id}`);
-        const updatedTabs = snoozedTabItems.filter((t) => t.id !== tab.id);
-        // If recurring, skip to the next occurrence instead of removing
-        if (tab.isRecurring && tab.recurrencePattern) {
-          // Get the next occurrence after the current one
-          const nextWake = await calculateNextWakeTime(
-            tab.recurrencePattern,
-            new Date(tab.wakeTime + 1) // +1ms to ensure we skip the current
-          );
-          if (nextWake) {
-            const newTabId = Date.now();
-            const updatedTab: SnoozedTab = {
-              ...tab,
-              id: newTabId,
-              wakeTime: nextWake,
-            };
-            updatedTabs.push(updatedTab);
-            await chrome.alarms.create(`snoozed-tab-${newTabId}`, {
-              when: nextWake,
-            });
-          }
-        }
-        await chrome.storage.local.set({ snoozedTabs: updatedTabs });
-        setSnoozedTabs(updatedTabs);
-      }
-    } catch (error) {
-      // Silently handle error without console.error
-    }
-  };
-
-  const removeTab = async (tab: SnoozedTab): Promise<void> => {
-    try {
-      // Remove the tab from storage
-      const updatedTabs = snoozedTabItems.filter((t) => t.id !== tab.id);
-      await chrome.storage.local.set({ snoozedTabs: updatedTabs });
-      // Cancel the alarm
-      await chrome.alarms.clear(`snoozed-tab-${tab.id}`);
-      // Update state
-      setSnoozedTabs(updatedTabs);
-    } catch (error) {
-      // Silently handle error without console.error
-    }
-  };
+  const reportError = (e: unknown) =>
+    setImportStatus({
+      type: 'error',
+      message: e instanceof Error ? e.message : 'Could not update snooze.',
+    });
+  const wakeTabNow = (tab: SnoozedTab) =>
+    changeSnooze({ type: 'wake', id: tab.id }).catch(reportError);
+  const removeTab = (tab: SnoozedTab) =>
+    changeSnooze({ type: 'delete', id: tab.id }).catch(reportError);
 
   // Helpers for Edit modal
   const [settings, setSettings, settingsLoading] = useSettings();
@@ -373,82 +234,33 @@ function Options(): React.ReactElement {
 
   const saveEditedRecurrence = async (): Promise<void> => {
     if (!editingTab) return;
-    const titleFromEditor = editedTitle.trim();
-    const noteFromEditor = editedNote.trim();
-    if (editingTab.isRecurring) {
-      const recurrencePattern: RecurrencePattern = {
-        type: recurrenceType,
-        time,
-        daysOfWeek: selectedDays,
-      };
-      if (recurrenceType === 'monthly') {
-        recurrencePattern.dayOfMonth = dayOfMonth;
+    try {
+      let wakeTime: number | null = new Date(oneTimeDate).getTime();
+      let recurrencePattern: RecurrencePattern | undefined;
+      if (editingTab.isRecurring) {
+        recurrencePattern = {
+          type: recurrenceType,
+          time,
+          daysOfWeek: selectedDays,
+        };
+        if (recurrenceType === 'monthly')
+          recurrencePattern.dayOfMonth = dayOfMonth;
+        if (endDate) recurrencePattern.endDate = new Date(endDate).getTime();
+        wakeTime = await calculateNextWakeTime(recurrencePattern);
       }
-      if (endDate) {
-        recurrencePattern.endDate = new Date(endDate).getTime();
-      }
-      const nextWakeTime = await calculateNextWakeTime(recurrencePattern);
-      if (!nextWakeTime) {
-        closeEditRecurring();
-        return;
-      }
-      try {
-        const updatedTabs = snoozedTabItems.map((t) =>
-          t.id === editingTab.id
-            ? {
-                ...t,
-                title: titleFromEditor || t.title,
-                note: noteFromEditor ? noteFromEditor.slice(0, 300) : undefined,
-                isRecurring: true,
-                recurrencePattern,
-                wakeTime: nextWakeTime,
-              }
-            : t
-        );
-        await chrome.storage.local.set({ snoozedTabs: updatedTabs });
-        await chrome.alarms.clear(`snoozed-tab-${editingTab.id}`);
-        await chrome.alarms.create(`snoozed-tab-${editingTab.id}`, {
-          when: nextWakeTime,
-        });
-        setSnoozedTabs(updatedTabs);
-      } catch (e) {
-        // Silent
-      } finally {
-        closeEditRecurring();
-      }
-    } else {
-      // One-time snooze: update wake time
-      if (!oneTimeDate) {
-        closeEditRecurring();
-        return;
-      }
-      const nextWakeTime = new Date(oneTimeDate).getTime();
-      if (!Number.isFinite(nextWakeTime)) {
-        closeEditRecurring();
-        return;
-      }
-      try {
-        const updatedTabs = snoozedTabItems.map((t) =>
-          t.id === editingTab.id
-            ? {
-                ...t,
-                title: titleFromEditor || t.title,
-                note: noteFromEditor ? noteFromEditor.slice(0, 300) : undefined,
-                wakeTime: nextWakeTime,
-              }
-            : t
-        );
-        await chrome.storage.local.set({ snoozedTabs: updatedTabs });
-        await chrome.alarms.clear(`snoozed-tab-${editingTab.id}`);
-        await chrome.alarms.create(`snoozed-tab-${editingTab.id}`, {
-          when: nextWakeTime,
-        });
-        setSnoozedTabs(updatedTabs);
-      } catch (e) {
-        // Silent
-      } finally {
-        closeEditRecurring();
-      }
+      if (!wakeTime || !Number.isFinite(wakeTime))
+        throw new Error('Select a valid wake time.');
+      await changeSnooze({
+        type: 'edit',
+        id: editingTab.id,
+        title: editedTitle.trim(),
+        note: editedNote.trim().slice(0, 300) || undefined,
+        wakeTime,
+        recurrencePattern,
+      });
+      closeEditRecurring();
+    } catch (error) {
+      reportError(error);
     }
   };
 

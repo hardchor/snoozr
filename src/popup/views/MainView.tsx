@@ -23,12 +23,14 @@ import {
 import EditTabMetaModal from '../../components/EditTabMetaModal';
 import { SnoozeOption } from '../../types';
 import { buildPresetTitle, calculatePresetWakeTime } from '../../utils/presets';
+import changeSnooze from '../../utils/snoozes';
 import { getCurrentTab } from '../../utils/tabs';
 import useSettings from '../../utils/useSettings';
 import useSnoozePresets from '../../utils/useSnoozePresets';
 import useTheme from '../../utils/useTheme';
 
 function MainView(): React.ReactElement {
+  const [error, setError] = useState('');
   const [activeTab, setActiveTab] = useState<chrome.tabs.Tab | null>(null);
   const [loading, setLoading] = useState(true);
   const { theme, toggleTheme } = useTheme();
@@ -109,7 +111,6 @@ function MainView(): React.ReactElement {
     const titleFromEditor = editedTitle.trim();
     const noteFromEditor = editedNote.trim();
     const tabInfo = {
-      id: activeTab.id,
       url: activeTab.url,
       title: titleFromEditor || activeTab.title,
       favicon: activeTab.favIconUrl,
@@ -118,23 +119,16 @@ function MainView(): React.ReactElement {
       wakeTime,
     };
 
-    // Save snoozed tab info to storage
-    await chrome.storage.local.get({ snoozedTabs: [] }, async (data) => {
-      const { snoozedTabs } = data;
-      snoozedTabs.push(tabInfo);
-      await chrome.storage.local.set({ snoozedTabs });
-
-      // Create alarm for this tab
-      await chrome.alarms.create(`snoozed-tab-${tabInfo.id}`, {
-        when: wakeTime,
+    try {
+      await changeSnooze({
+        type: 'create',
+        source: activeTab.id,
+        tab: tabInfo,
       });
-
-      // Close the tab
-      await chrome.tabs.remove(tabInfo.id);
-
-      // Close the popup
       window.close();
-    });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not snooze the tab.');
+    }
   };
 
   if (loading) {
@@ -148,6 +142,11 @@ function MainView(): React.ReactElement {
   return (
     <div className='card bg-base-100 mx-auto w-full max-w-sm min-w-[20rem] shadow-xl'>
       <div className='card-body p-5'>
+        {error && (
+          <div role='alert' className='alert alert-error'>
+            {error}
+          </div>
+        )}
         <div className='mb-4 flex items-center justify-between'>
           <h2 className='card-title text-primary flex items-center'>
             <svg

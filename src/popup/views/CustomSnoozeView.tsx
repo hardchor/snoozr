@@ -5,9 +5,11 @@ import { Pencil } from 'lucide-react';
 import EditTabMetaModal from '../../components/EditTabMetaModal';
 import OneTimeSnoozeFields from '../../components/OneTimeSnoozeFields';
 import { nextDayForDatetimeLocal } from '../../utils/datetime';
+import changeSnooze from '../../utils/snoozes';
 import { getCurrentTab } from '../../utils/tabs';
 
 function CustomSnoozeView(): React.ReactElement {
+  const [error, setError] = useState('');
   const [activeTab, setActiveTab] = useState<chrome.tabs.Tab | null>(null);
   const [loading, setLoading] = useState(true);
   const [customDate, setCustomDate] = useState<string>(
@@ -48,7 +50,6 @@ function CustomSnoozeView(): React.ReactElement {
     const titleFromEditor = editedTitle.trim();
     const noteFromEditor = editedNote.trim();
     const tabInfo = {
-      id: activeTab.id,
       url: activeTab.url,
       title: titleFromEditor || activeTab.title,
       favicon: activeTab.favIconUrl,
@@ -57,23 +58,16 @@ function CustomSnoozeView(): React.ReactElement {
       wakeTime,
     };
 
-    // Save snoozed tab info to storage
-    await chrome.storage.local.get({ snoozedTabs: [] }, async (data) => {
-      const { snoozedTabs } = data;
-      snoozedTabs.push(tabInfo);
-      await chrome.storage.local.set({ snoozedTabs });
-
-      // Create alarm for this tab
-      await chrome.alarms.create(`snoozed-tab-${tabInfo.id}`, {
-        when: wakeTime,
+    try {
+      await changeSnooze({
+        type: 'create',
+        source: activeTab.id,
+        tab: tabInfo,
       });
-
-      // Close the tab
-      await chrome.tabs.remove(tabInfo.id);
-
-      // Close the popup
       window.close();
-    });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not snooze the tab.');
+    }
   };
 
   const handleSubmit = async (
@@ -94,6 +88,11 @@ function CustomSnoozeView(): React.ReactElement {
   return (
     <div className='card bg-base-100 mx-auto w-full max-w-sm min-w-[20rem] shadow-xl'>
       <div className='card-body p-5'>
+        {error && (
+          <div role='alert' className='alert alert-error'>
+            {error}
+          </div>
+        )}
         <div className='mb-4 flex items-center'>
           <Link
             to='/'

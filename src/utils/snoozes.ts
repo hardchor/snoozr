@@ -1,0 +1,67 @@
+import type { SnoozeCommand, SnoozedTab } from '../types';
+
+export default async function changeSnooze(command: SnoozeCommand) {
+  const result = await chrome.runtime.sendMessage({ snooze: command });
+  if (!result?.ok)
+    throw new Error(result?.error || 'Snoozr could not save this change.');
+}
+
+export function validTab(tab: SnoozedTab) {
+  if (
+    !tab ||
+    !Number.isSafeInteger(tab.id) ||
+    !Number.isFinite(tab.createdAt) ||
+    !Number.isFinite(tab.wakeTime) ||
+    Number.isNaN(new Date(tab.wakeTime).getTime())
+  )
+    return false;
+  if (
+    typeof tab.url !== 'string' ||
+    !/^(https?|file|chrome|brave|vivaldi|edge):\/\//i.test(tab.url)
+  )
+    return false;
+  try {
+    new URL(tab.url).toString();
+  } catch {
+    return false;
+  }
+  if (
+    [tab.title, tab.note, tab.favicon].some(
+      (value) => value !== undefined && typeof value !== 'string'
+    )
+  )
+    return false;
+  if (tab.isRecurring !== undefined && typeof tab.isRecurring !== 'boolean')
+    return false;
+  const p = tab.recurrencePattern;
+  if (!p) return !tab.isRecurring;
+  if (
+    !['daily', 'weekdays', 'weekly', 'monthly'].includes(p.type) ||
+    typeof p.time !== 'string' ||
+    !/^([01]\d|2[0-3]):[0-5]\d$/.test(p.time)
+  )
+    return false;
+  if (p.endDate !== undefined && !Number.isFinite(p.endDate)) return false;
+  if (
+    p.daysOfWeek !== undefined &&
+    (!Array.isArray(p.daysOfWeek) ||
+      !p.daysOfWeek.every((d) => Number.isInteger(d) && d >= 0 && d <= 6))
+  )
+    return false;
+  if (p.type === 'weekly' && !p.daysOfWeek?.length) return false;
+  return (
+    p.type !== 'monthly' ||
+    (Number.isInteger(p.dayOfMonth) &&
+      Number(p.dayOfMonth) > 0 &&
+      Number(p.dayOfMonth) <= 31)
+  );
+}
+
+export function parseBackup(value: unknown) {
+  const entries = Array.isArray(value)
+    ? value
+    : (value as { snoozedTabs?: unknown })?.snoozedTabs;
+  if (!Array.isArray(entries)) throw new Error('Unrecognized Snoozr backup.');
+  const tabs: SnoozedTab[] = entries.filter(validTab);
+  return { tabs, skipped: entries.length - tabs.length };
+}

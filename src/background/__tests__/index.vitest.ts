@@ -19,6 +19,14 @@ const mockStorageLocalGet = vi.fn();
 const mockStorageLocalSet = vi.fn();
 const mockNotificationsCreate = vi.fn();
 
+const registerMessage = vi.fn();
+const removeSource = vi.fn();
+function send(command: unknown) {
+  return new Promise((resolve) => {
+    registerMessage.mock.calls[0][0]({ snooze: command }, {}, resolve);
+  });
+}
+
 let alarmListenerCallback: AlarmCallback | undefined;
 let startupListenerCallback: StartupCallback | undefined;
 
@@ -33,6 +41,7 @@ global.chrome = {
     clear: mockAlarmsClear,
   },
   runtime: {
+    onMessage: { addListener: registerMessage },
     onStartup: {
       addListener: vi.fn((callback: StartupCallback) => {
         // Background registers two onStartup listeners; keep the latest (the one that wakes tabs)
@@ -57,6 +66,7 @@ global.chrome = {
   },
   tabs: {
     create: mockTabsCreate,
+    remove: removeSource,
   },
   contextMenus: {
     create: vi.fn(),
@@ -99,6 +109,85 @@ describe('Background Script', () => {
 
     mockStorageLocalGet.mockResolvedValue({ snoozedTabs: [] });
     mockStorageLocalSet.mockResolvedValue(undefined);
+  });
+
+  describe('manager and popup', () => {
+    const a = { id: 42, url: 'https://a.example', createdAt: 1, wakeTime: 2 };
+    const b = { url: 'https://b.example', createdAt: 1, wakeTime: 3 };
+    let stored: SnoozedTab[];
+    beforeEach(() => {
+      stored = [a];
+      removeSource.mockReset();
+      mockStorageLocalGet.mockImplementation(async () => ({
+        snoozedTabs: structuredClone(stored),
+      }));
+      mockStorageLocalSet.mockImplementation(async (data) => {
+        stored = structuredClone(data.snoozedTabs);
+      });
+      vi.mocked(getSnoozrSettings).mockResolvedValue({
+        openInBg: true,
+      } as SnoozrSettings);
+    });
+    it.each(['alarm', 'save'])(
+      'keeps the source open on %s failure',
+      async (failure) => {
+        (failure === 'alarm'
+          ? mockAlarmsCreate
+          : mockStorageLocalSet
+        ).mockRejectedValueOnce(new Error('failed'));
+        expect(
+          await send({ type: 'create', source: 42, tab: b })
+        ).toMatchObject({ ok: false });
+        expect(removeSource).not.toHaveBeenCalled();
+        expect(stored).toEqual([a]);
+      }
+    );
+    it('preserves new records through edit, merge and manual wake', async () => {
+      await send({ type: 'create', source: 42, tab: b });
+      const added = stored[1];
+      await send({ type: 'edit', id: 42, title: 'new', wakeTime: 5 });
+      expect(stored).toEqual([{ ...a, title: 'new', wakeTime: 5 }, added]);
+      await send({ type: 'merge', tabs: [a] });
+      expect(new Set(stored.map((t) => t.id)).size).toBe(3);
+      await send({ type: 'wake', id: 42 });
+      expect(mockTabsCreate).toHaveBeenCalledWith({ url: a.url });
+      expect(stored).toEqual([added, { ...a, id: expect.any(Number) }]);
+    });
+    it('validates both backup formats and skips malformed records', async () => {
+      const { parseBackup } = await import('../../utils/snoozes');
+      const entries = [
+        a,
+        null,
+        { ...a, url: '' },
+        { ...a, isRecurring: true },
+        { ...a, wakeTime: '3' },
+        { ...a, note: 3 },
+      ];
+      expect(parseBackup(entries)).toEqual({ tabs: [a], skipped: 5 });
+      expect(parseBackup({ snoozedTabs: entries })).toEqual({
+        tabs: [a],
+        skipped: 5,
+      });
+    });
+    it('keeps B and its alarm when a stale manager deletes A', async () => {
+      await Promise.all([
+        send({ type: 'create', source: 42, tab: b }),
+        send({ type: 'delete', id: 42 }),
+      ]);
+      expect(stored).toEqual([{ ...b, id: expect.any(Number) }]);
+      expect(stored[0].id).not.toBe(42);
+      const name = `snoozed-tab-${stored[0].id}`;
+      expect(mockAlarmsCreate).toHaveBeenCalledWith(name, { when: 3 });
+      await alarmListenerCallback?.({ name, scheduledTime: 3 });
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 10);
+      });
+      expect(mockTabsCreate).toHaveBeenCalledTimes(1);
+      expect(mockTabsCreate).toHaveBeenCalledWith(
+        expect.objectContaining({ url: b.url })
+      );
+      expect(stored).toEqual([]);
+    });
   });
 
   describe('chrome.alarms.onAlarm Listener', () => {

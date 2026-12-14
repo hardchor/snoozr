@@ -35,3 +35,17 @@ export interface SnoozedTabsExport {
   exportedAt: number;
   snoozedTabs: SnoozedTab[];
 }
+
+export type SnoozeCommand =
+  | { type: 'create'; source: number; tab: Omit<SnoozedTab, 'id'> }
+  | { type: 'delete' | 'wake'; id: number }
+  | {
+      type: 'edit';
+      id: number;
+      title?: string;
+      note?: string;
+      wakeTime: number;
+      recurrencePattern?: RecurrencePattern;
+    }
+  | { type: 'merge'; tabs: SnoozedTab[] }
+  | { type: 'replace'; tabs: SnoozedTab[] };
