@@ -8,9 +8,24 @@ import { DEFAULT_SNOOZE_PRESETS } from '../../utils/presets';
 import Popup from '../Popup';
 
 let stored: SnoozedTab[];
+let lastSnooze: unknown;
+let session: Record<string, unknown>;
 const alarm = vi.fn();
 const sendMessage = vi.fn();
-const page = { id: 7, url: 'https://example.org/', title: 'Original' };
+const page = {
+  id: 7,
+  url: 'https://example.org/',
+  title: 'Original',
+  windowId: 31,
+  highlighted: true,
+};
+const second = {
+  ...page,
+  id: 8,
+  title: 'Other',
+  url: 'https://other.example/',
+};
+let selected: (typeof page)[];
 let root: ReturnType<typeof createRoot>;
 let host: HTMLDivElement;
 async function click(label: string) {
@@ -40,6 +55,9 @@ beforeEach(async () => {
     this.open = false;
   };
   stored = [];
+  lastSnooze = undefined;
+  session = {};
+  selected = [page];
   let applyCommand: typeof import('../../background/commands').default;
   vi.stubGlobal('chrome', {
     alarms: { create: alarm.mockReset() },
@@ -54,16 +72,32 @@ beforeEach(async () => {
     tabs: {
       remove: vi.fn(),
       get: vi.fn(async (id: number) =>
-        id === page.id ? page : { id, url: 'https://other.example/' }
+        id === page.id ? page : { ...second, id }
       ),
-      query: async () => [page],
+      query: async (query: chrome.tabs.QueryInfo) =>
+        query.highlighted && query.windowId === page.windowId
+          ? selected
+          : [page],
     },
     storage: {
       onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
+      session: {
+        get: async () => ({ ...session }),
+        set: async (data: object) => {
+          Object.assign(session, data);
+        },
+        remove: async (key: string) => {
+          delete session[key];
+        },
+      },
       local: {
-        get: async () => ({ snoozedTabs: stored }),
-        set: async (data: { snoozedTabs: SnoozedTab[] }) => {
+        get: async () => ({ snoozedTabs: stored, lastSnooze }),
+        set: async (data: {
+          snoozedTabs: SnoozedTab[];
+          lastSnooze?: unknown;
+        }) => {
           stored = data.snoozedTabs;
+          if ('lastSnooze' in data) lastSnooze = data.lastSnooze;
         },
       },
       sync: {
@@ -92,6 +126,13 @@ beforeEach(async () => {
     root.render(<Popup />);
   });
 });
+
+async function reopenPopup() {
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  await act(async () => root.render(<Popup />));
+}
+
 afterEach(async () => {
   if (host.querySelector('[aria-label="Back to snooze times"]'))
     await click('Back to snooze times');
@@ -183,6 +224,7 @@ it('starts a full delay at keypress and keeps the draft', async () => {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: '1' }));
   });
   expect(stored[0].wakeTime).toBe(Date.now() + 3600000);
+  expect(lastSnooze).toEqual({ delayMs: 3600000 });
   expect(stored[0]).toMatchObject({
     title: 'Read again',
     note: 'Compare prices',
@@ -197,6 +239,74 @@ it('clears drafts on request', async () => {
   expect(stored[0].title).toBe(page.title);
   expect(stored[0].note).toBeUndefined();
 });
+
+it('repeats a duration from this click with the current page and no previous metadata', async () => {
+  lastSnooze = { delayMs: 1800000, title: 'Private', note: 'Other page' };
+  await reopenPopup();
+  expect(host.textContent).toContain('30 min');
+  vi.setSystemTime(new Date(2026, 11, 12, 8, 24));
+  await click('Repeat last snooze');
+  expect(stored).toHaveLength(1);
+  expect(stored[0]).toMatchObject({
+    url: page.url,
+    title: page.title,
+    wakeTime: new Date(2026, 11, 12, 8, 54).getTime(),
+  });
+  expect(stored[0].note).toBeUndefined();
+  expect(chrome.tabs.remove).toHaveBeenCalledWith(page.id);
+});
+it('repeats even if the duration preview has elapsed, ignoring edits to this draft', async () => {
+  lastSnooze = { delayMs: 1800000 };
+  await reopenPopup();
+  await editDraft();
+  vi.setSystemTime(new Date(2026, 11, 12, 8, 41));
+  await click('Repeat last snooze');
+  expect(stored[0]).toMatchObject({
+    title: page.title,
+    wakeTime: new Date(2026, 11, 12, 9, 11).getTime(),
+  });
+  expect(stored[0].note).toBeUndefined();
+});
+
+it('drops an expired fixed choice and leaves the picker available', async () => {
+  lastSnooze = { wakeTime: new Date(2026, 11, 12, 8, 30).getTime() };
+  await reopenPopup();
+  vi.setSystemTime(new Date(2026, 11, 12, 8, 30));
+  await click('Repeat last snooze');
+  expect(sendMessage).not.toHaveBeenCalled();
+  expect(chrome.tabs.remove).not.toHaveBeenCalled();
+  expect(host.textContent).not.toContain('Repeat last snooze');
+  expect(host.textContent).toContain('Pick a date');
+});
+
+it('offers Not now on a returned tab and snoozes just that page for an hour', async () => {
+  const returned = {
+    id: 45,
+    url: page.url,
+    title: 'Train tickets',
+    note: 'Pick aisle seats',
+    openedAt: Date.now(),
+  };
+  selected = [page, second];
+  session['returned:7'] = { ...returned, url: 'https://other.example/' };
+  await reopenPopup();
+  expect(host.textContent).not.toContain('Not now');
+  session['returned:7'] = returned;
+  await reopenPopup();
+  expect(host.textContent).toContain(returned.title);
+  expect(host.textContent).toContain(returned.note);
+  await click('Not now');
+  expect(stored).toHaveLength(1);
+  expect(stored[0]).toMatchObject({
+    url: page.url,
+    title: returned.title,
+    note: returned.note,
+    wakeTime: new Date(2026, 11, 12, 9).getTime(),
+  });
+  expect(chrome.tabs.remove).toHaveBeenCalledWith(page.id);
+  expect(chrome.tabs.remove).not.toHaveBeenCalledWith(second.id);
+});
+
 it('never carries the draft to a new popup', async () => {
   await editDraft();
   await act(async () => root.unmount());
@@ -229,4 +339,45 @@ it('keeps the tab open if the original page has changed', async () => {
   expect(host.querySelector('[role=alert]')?.textContent).toContain(
     'The page changed'
   );
+});
+
+it('confirms the count and wake time before snoozing selected tabs, with their own titles and notes', async () => {
+  selected = [page, second];
+  await reopenPopup();
+  expect(host.textContent).toContain('2 selected');
+  await editDraft();
+  await click('In 1 hour');
+  const confirm = host.querySelector('dialog[open]');
+  expect(confirm?.textContent).toContain('2 tabs');
+  expect(confirm?.textContent).toContain('09:00');
+  expect(confirm?.textContent).toContain('only to this tab');
+  expect(sendMessage).not.toHaveBeenCalled();
+  expect(chrome.tabs.remove).not.toHaveBeenCalled();
+  vi.setSystemTime(new Date(2026, 11, 12, 8, 0, 40));
+  await click('Snooze 2 tabs');
+  expect(sendMessage).toHaveBeenCalledTimes(1);
+  const wakeTime = Date.now() + 3600000;
+  expect(lastSnooze).toEqual({ delayMs: 3600000 });
+  expect(stored).toMatchObject([
+    { title: 'Read again', note: 'Compare prices', url: page.url, wakeTime },
+    { title: second.title, url: second.url, wakeTime },
+  ]);
+  expect(stored[1].note).toBeUndefined();
+  expect(chrome.tabs.remove).toHaveBeenCalledWith(page.id);
+  expect(chrome.tabs.remove).toHaveBeenCalledWith(second.id);
+});
+
+it('keeps the active tab option when another selected page cannot be saved', async () => {
+  selected = [page, { ...second, url: 'about:blank' }];
+  await reopenPopup();
+  await click('In 1 hour');
+  expect(host.querySelector('dialog [role=alert]')?.textContent).toContain(
+    'cannot be snoozed'
+  );
+  await click('Snooze 2 tabs');
+  expect(sendMessage).not.toHaveBeenCalled();
+  await click('This tab only');
+  expect(stored).toHaveLength(1);
+  expect(stored[0].url).toBe(page.url);
+  expect(chrome.tabs.remove).not.toHaveBeenCalledWith(second.id);
 });

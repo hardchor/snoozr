@@ -372,6 +372,7 @@ button.when:hover time {
   }
   .sidebar nav {
     display: flex;
+    flex-wrap: wrap;
   }
   .sidebar nav a {
     padding: 9px 14px;
@@ -452,13 +453,15 @@ button.when:hover time {
     margin-left: auto;
   }
 }
-@media (max-width: 430px) {
+@media (max-width: 500px) {
   .sidebar nav svg {
     display: none;
   }
   .sidebar nav a {
     padding-inline: 6px;
   }
+}
+@media (max-width: 430px) {
   .agenda .page-heading {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -480,6 +483,17 @@ button.when:hover time {
 
 .when .hint {
   white-space: nowrap;
+}
+.history-row {
+  grid-template-columns: 92px minmax(0, 1fr) auto;
+}
+.history-row .when .hint {
+  white-space: normal;
+}
+@media (max-width: 640px) {
+  .history-row {
+    grid-template-columns: 55px minmax(0, 1fr);
+  }
 }
 .setting-item {
   display: grid;

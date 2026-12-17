@@ -1,7 +1,9 @@
 import { SnoozedTab } from '../types';
 import { logger, setDebugLoggingPreference } from '../utils/logger';
+import { returnKey } from '../utils/returns';
 import { getSnoozrSettings } from '../utils/settings';
 import applyCommand from './commands';
+import { registerShortcuts } from './shortcuts';
 import { schedule, wake } from './wake';
 
 // For easier debugging from the service worker console:
@@ -111,6 +113,14 @@ async function openSnoozrPopup(sourceTabId?: number): Promise<void> {
     }
   }
 }
+
+registerShortcuts(addTaskToQueue, openSnoozrPopup);
+
+chrome.tabs.onRemoved?.addListener((id) =>
+  addTaskToQueue(() =>
+    chrome.storage.session.remove([returnKey(id), `closing:${id}`])
+  ).catch(() => logger.warn('Could not clear closed tab context'))
+);
 
 // Handle context menu clicks
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {

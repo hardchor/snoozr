@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   CircleHelp,
   Code2,
+  History,
   Layers,
   MessageSquarePlus,
   Settings2,
@@ -15,11 +16,13 @@ import useSnoozePresets from '../utils/useSnoozePresets';
 import ManageSnoozedTabs from './ManageSnoozedTabs';
 import SnoozePresetsCard from './SnoozePresetsCard';
 import SnoozrSettingsCard from './SnoozrSettingsCard';
+import TabHistory from './TabHistory';
 
 import './options.css';
 
 const pages = [
   { id: 'tabs', label: 'Snoozed tabs', icon: Layers },
+  { id: 'history', label: 'History', icon: History },
   { id: 'presets', label: 'Presets', icon: SlidersHorizontal },
   { id: 'settings', label: 'Settings', icon: Settings2 },
 ];
@@ -107,6 +110,9 @@ export default function Options() {
               <span className='loading loading-spinner' />
             </div>
           ))}
+        {page === 'history' && !settingsLoading && (
+          <TabHistory startOfWeek={settings.startOfWeek} />
+        )}
         {page === 'presets' && (
           <SnoozePresetsCard
             settings={settings}

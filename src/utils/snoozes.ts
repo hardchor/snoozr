@@ -6,6 +6,20 @@ export default async function changeSnooze(command: SnoozeCommand) {
     throw new Error(result?.error || 'Snoozr could not save this change.');
 }
 
+export function isSnoozableUrl(url?: string): url is string {
+  if (
+    typeof url !== 'string' ||
+    !/^(https?|file|chrome|brave|vivaldi|edge):\/\//i.test(url)
+  )
+    return false;
+  try {
+    new URL(url).toString();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function validTab(tab: SnoozedTab) {
   if (
     !tab ||
@@ -15,16 +29,7 @@ export function validTab(tab: SnoozedTab) {
     Number.isNaN(new Date(tab.wakeTime).getTime())
   )
     return false;
-  if (
-    typeof tab.url !== 'string' ||
-    !/^(https?|file|chrome|brave|vivaldi|edge):\/\//i.test(tab.url)
-  )
-    return false;
-  try {
-    new URL(tab.url).toString();
-  } catch {
-    return false;
-  }
+  if (!isSnoozableUrl(tab.url)) return false;
   if (
     [tab.title, tab.note, tab.favicon].some(
       (value) => value !== undefined && typeof value !== 'string'

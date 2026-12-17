@@ -85,6 +85,21 @@
 .quick-heading a:hover {
   text-decoration: underline;
 }
+.quick-context {
+  margin: 0 10px 2px;
+  border-bottom: 1px solid var(--line);
+  padding-block: 3px 4px;
+}
+.quick-context .quick-action {
+  height: 37px;
+  font-size: 13px;
+}
+.quick-context .postpone {
+  height: 48px;
+}
+.quick-context .quick-time {
+  flex: none;
+}
 .quick-list {
   padding: 3px 10px;
   overflow: auto;
@@ -231,6 +246,27 @@
 
 /* Chrome may limit the toolbar popup to the space left below its toolbar. */
 @media (max-height: 555px) {
+  .popup-shell:has(.quick-context) {
+    max-height: 498px;
+  }
+  .quick-context {
+    padding-block: 0;
+  }
+  .quick-context .quick-action {
+    height: 34px;
+  }
+  .quick-context .postpone {
+    height: 44px;
+  }
+  .quick-view:has(.quick-context) .quick-heading {
+    padding-block: 6px 0;
+  }
+  .quick-view:has(.quick-context) .more-times {
+    padding-block: 5px 8px;
+  }
+  .quick-context + .quick-list .quick-action {
+    height: 36px;
+  }
   .popup-heading {
     padding-block: 8px;
   }

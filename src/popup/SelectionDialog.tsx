@@ -1,0 +1,102 @@
+import React from 'react';
+import { Clock3 } from 'lucide-react';
+
+import Dialog from '../components/Dialog';
+import { formatTimeInputHM } from '../utils/datetime';
+import { shortDate } from '../utils/display';
+import { repeatTime } from '../utils/repeat';
+import { isSnoozableUrl } from '../utils/snoozes';
+import { useMinute } from '../utils/useSchedule';
+import { SnoozePlan } from './draft';
+
+interface Props {
+  tabs: chrome.tabs.Tab[];
+  currentId: number;
+  currentTitle: string;
+  edited: boolean;
+  plan: SnoozePlan;
+  onDismiss: () => void;
+  onSave: (pages: chrome.tabs.Tab[]) => void;
+}
+
+function canSave(tab: chrome.tabs.Tab) {
+  return tab.id !== undefined && isSnoozableUrl(tab.url);
+}
+
+export default function SelectionDialog({
+  tabs,
+  currentId,
+  currentTitle,
+  edited,
+  plan,
+  onDismiss,
+  onSave,
+}: Props) {
+  const now = useMinute();
+  const wake = repeatTime(plan, now);
+  const current = tabs.filter((t) => t.id === currentId);
+  const supported = tabs.every(canSave);
+  return (
+    <Dialog title={`${tabs.length} tabs selected`} onDismiss={onDismiss}>
+      {wake ? (
+        <p className='next-wake'>
+          <Clock3 size={15} />
+          {plan.recurrencePattern ? 'First return' : 'Reopen'}{' '}
+          {shortDate(new Date(wake), now)} at{' '}
+          {formatTimeInputHM(new Date(wake))}
+        </p>
+      ) : (
+        <p className='form-error' role='alert'>
+          Choose a time in the future.
+        </p>
+      )}
+      <ul className='my-3 max-h-40 overflow-auto'>
+        {tabs.map((tab) => (
+          <li
+            key={tab.id ?? tab.url}
+            className='flex items-center gap-2 py-1'
+            title={tab.url}
+          >
+            <span className='truncate'>
+              {tab.id === currentId && !plan.repeatLast
+                ? currentTitle
+                : tab.title || tab.url}
+            </span>
+            {tab.id === currentId && (
+              <span className='count shrink-0'>This tab</span>
+            )}
+            {!canSave(tab) && (
+              <span className='form-error shrink-0'>Unavailable</span>
+            )}
+          </li>
+        ))}
+      </ul>
+      {edited && !plan.repeatLast && (
+        <p className='hint'>Your edits apply only to this tab.</p>
+      )}
+      {!supported && (
+        <p className='form-error' role='alert'>
+          Some selected pages cannot be snoozed.
+        </p>
+      )}
+      <div className='modal-action'>
+        <button
+          type='button'
+          className='btn btn-ghost'
+          disabled={!wake || !current.every(canSave)}
+          onClick={() => onSave(current)}
+        >
+          This tab only
+        </button>
+        <button
+          type='button'
+          className='btn btn-primary'
+          disabled={!wake || !supported}
+          onClick={() => onSave(tabs)}
+        >
+          Snooze {tabs.length} tabs
+        </button>
+      </div>
+    </Dialog>
+  );
+}

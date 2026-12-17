@@ -28,6 +28,29 @@ Click Snoozr in the toolbar or right-click the page and choose **Snooze this tab
 - **Recurring** shows the next wake-up as you choose days and a time. The optional end date includes that day.
 - **Presets** lets you add and reorder shortcuts. Leave the name blank for an automatic label. Change morning, evening and weekend times in **Settings**.
 
+## Reuse a time
+
+**Repeat last snooze** uses the current page’s title and URL. It never copies a note. A delay starts again when you click. A fixed date works until it passes. If the last choice was recurring or has expired, the shortcut opens Snoozr so you can pick a new time.
+
+| Action                   | Mac             | Other platforms |
+| ------------------------ | --------------- | --------------- |
+| Open Snoozr              | Control+Shift+S | Alt+Shift+S     |
+| Repeat on the active tab | Control+Shift+R | Alt+Shift+R     |
+
+Change these defaults in **Settings → Configure shortcuts**.
+
+To snooze several tabs, select them in the tab strip, open Snoozr and choose a time. Check the list and return time, then confirm the selection or choose **This tab only**. Title and note edits apply only to the current tab.
+
+If scheduling fails, the tabs stay open. If a reminder was saved but the original tab stayed open, you can close it yourself. Retrying on that tab keeps the saved reminder.
+
+## When a page comes back
+
+**Not now** in the popup gives a reopened page another hour. It keeps your title and note and leaves the next recurring date alone. Snoozr remembers the return for that open tab during this browser session.
+
+To find pages after closing them, turn on **History → Save history**. History is off by default. It keeps up to 50 successful returns in this browser profile, including their times, URLs, titles and notes. History isn’t synced or included in backups.
+
+Click a title to open a copy. **Snooze again** moves the entry to a one-time reminder without closing any open tabs. Clearing history or turning it off deletes the entries without changing your reminders.
+
 ## Find or change a snooze
 
 Open **Snoozed tabs**. Press `/` to search titles, URLs and notes. Click a time to reschedule. Clicking a title opens a copy and keeps the snooze. **Wake now** ends a one-time snooze or advances a recurring one.

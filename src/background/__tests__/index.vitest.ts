@@ -1,8 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SnoozrSettings } from '../../utils/settings';
 
 import { SnoozedTab } from '../../types';
-import { getSnoozrSettings } from '../../utils/settings';
+import { getSnoozrSettings, SnoozrSettings } from '../../utils/settings';
 
 vi.mock('../../utils/settings', () => ({
   getSnoozrSettings: vi.fn(),
@@ -20,6 +19,7 @@ const mockStorageLocalSet = vi.fn();
 const mockNotificationsCreate = vi.fn();
 
 const registerFocus = vi.fn();
+const registerRemoved = vi.fn();
 const registerActive = vi.fn();
 const registerWindow = vi.fn();
 const getWindows = vi.fn().mockResolvedValue([{ type: 'normal' }]);
@@ -65,6 +65,11 @@ global.chrome = {
     lastError: undefined,
   },
   storage: {
+    session: {
+      get: vi.fn(async () => ({})),
+      set: vi.fn(async () => {}),
+      remove: vi.fn(async () => {}),
+    },
     local: {
       // Background code awaits these; return Promises
       get: mockStorageLocalGet,
@@ -76,9 +81,11 @@ global.chrome = {
     },
   },
   tabs: {
+    onRemoved: { addListener: registerRemoved },
     onActivated: { addListener: registerActive },
     create: mockTabsCreate,
     remove: removeSource,
+    get: vi.fn(async (id: number) => ({ id, url: 'https://b.example' })),
   },
   contextMenus: {
     create: vi.fn(),
@@ -144,6 +151,15 @@ describe('Background Script', () => {
         openInBg: true,
       } as SnoozrSettings);
     });
+    it('forgets only this tab’s session data when it closes', async () => {
+      await registerRemoved.mock.calls[0][0](43);
+      expect(chrome.storage.session.remove).toHaveBeenCalledWith([
+        'returned:43',
+        'closing:43',
+      ]);
+      expect(mockStorageLocalSet).not.toHaveBeenCalled();
+    });
+
     it.each(['alarm', 'save'])(
       'keeps the source open on %s failure',
       async (failure) => {

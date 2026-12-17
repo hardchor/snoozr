@@ -14,6 +14,15 @@ const manifest: ManifestV3Export = {
     'contextMenus',
     'windows',
   ],
+  commands: {
+    _execute_action: {
+      suggested_key: { default: 'Alt+Shift+S', mac: 'MacCtrl+Shift+S' },
+    },
+    'repeat-last-snooze': {
+      suggested_key: { default: 'Alt+Shift+R', mac: 'MacCtrl+Shift+R' },
+      description: 'Repeat the last snooze on this tab',
+    },
+  },
   action: {
     default_popup: 'popup.html',
     default_icon: {

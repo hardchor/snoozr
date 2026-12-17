@@ -26,7 +26,8 @@ export default function RecurringSnoozeView() {
         className='form-stack'
         onSubmit={(e) => {
           e.preventDefault();
-          if (result.next) snooze(result.next, pattern);
+          if (result.next)
+            snooze({ wakeTime: result.next, recurrencePattern: pattern });
         }}
       >
         <RecurrenceFields
