@@ -25,9 +25,7 @@ export async function getSnoozrSettings(): Promise<SnoozrSettings> {
   });
 }
 
-export async function setSnoozrSettings(
-  settings: Partial<SnoozrSettings>
-): Promise<void> {
+function persistSettings(settings: Partial<SnoozrSettings>): Promise<void> {
   return new Promise((resolve, reject) => {
     chrome.storage.sync.get('settings', (result) => {
       if (chrome.runtime?.lastError) {
@@ -45,4 +43,13 @@ export async function setSnoozrSettings(
       });
     });
   });
+}
+
+// A settings update reads and replaces one sync-storage object. Finish each
+// write before the next read, even if a previous write failed.
+let pending = Promise.resolve();
+export function setSnoozrSettings(settings: Partial<SnoozrSettings>) {
+  const write = pending.then(() => persistSettings(settings));
+  pending = write.catch(() => undefined);
+  return write;
 }

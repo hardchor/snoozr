@@ -73,3 +73,36 @@ it('focuses search with slash and finds matching notes', async () => {
   expect(host.querySelectorAll('li')).toHaveLength(1);
   expect(host.querySelector('li')?.textContent).toContain('Compare');
 });
+
+it('does not overwrite a changed repeat pattern with the same upcoming time', async () => {
+  HTMLDialogElement.prototype.showModal = function showModal() {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function close() {
+    this.open = false;
+  };
+  const renderRepeat = async (daysOfWeek: number[]) => {
+    const repeat: SnoozedTab = {
+      ...tab,
+      isRecurring: true,
+      recurrencePattern: { type: 'weekly', daysOfWeek, time: '09:00' },
+    };
+    await act(async () =>
+      root.render(
+        <ManageSnoozedTabs tabs={[repeat]} settings={DEFAULT_SETTINGS} />
+      )
+    );
+  };
+  await renderRepeat([1, 3]);
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('[aria-label="Edit Read"]')!.click()
+  );
+  await renderRepeat([1, 3, 5]);
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('dialog [type=submit]')!.click()
+  );
+  expect(sendMessage).not.toHaveBeenCalled();
+  expect(host.querySelector('[role=alert]')?.textContent).toContain(
+    'This snooze changed'
+  );
+});

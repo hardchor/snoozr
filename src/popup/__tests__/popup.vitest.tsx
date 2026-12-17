@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { SnoozedTab } from '../../types';
+import { DEFAULT_SNOOZE_PRESETS } from '../../utils/presets';
 import Popup from '../Popup';
 
 let stored: SnoozedTab[];
@@ -65,7 +66,20 @@ beforeEach(async () => {
           stored = data.snoozedTabs;
         },
       },
-      sync: { get: (_: unknown, cb: (v: object) => void) => cb({}) },
+      sync: {
+        get: (_: unknown, cb: (v: object) => void) =>
+          cb({
+            snoozePresets: [
+              ...DEFAULT_SNOOZE_PRESETS,
+              {
+                id: 'quick',
+                kind: 'relative',
+                titleTemplate: 'Quick break',
+                relative: { hours: 0.01 },
+              },
+            ],
+          }),
+      },
     },
   });
   ({ default: applyCommand } = await import('../../background/commands'));
@@ -94,6 +108,7 @@ it('sends the displayed Saturday 09:00 preset to the worker', async () => {
   const wake = new Date(2026, 11, 12, 9);
   expect(button?.textContent).toContain('09:00');
   expect(button?.title).toContain(wake.toLocaleString());
+  vi.setSystemTime(new Date(2026, 11, 12, 8, 59, 59));
   await act(async () => button?.click());
   expect(stored[0].wakeTime).toBe(wake.getTime());
   expect(alarm).toHaveBeenCalledWith(`snoozed-tab-${stored[0].id}`, {
@@ -152,13 +167,22 @@ it('retains the source and draft across Back and a recurring save', async () => 
     isRecurring: true,
   });
 });
-it('saves the displayed time and draft with a number key', async () => {
+it('starts a short delay at click time even after its original preview expired', async () => {
+  vi.setSystemTime(new Date(2026, 11, 12, 8, 0, 40));
+  await click('Quick break');
+  expect(stored[0]?.wakeTime).toBe(Date.now() + 36000);
+  expect(alarm).toHaveBeenCalledWith(`snoozed-tab-${stored[0].id}`, {
+    when: Date.now() + 36000,
+  });
+});
+
+it('starts a full delay at keypress and keeps the draft', async () => {
   await editDraft();
   vi.setSystemTime(new Date(2026, 11, 12, 8, 0, 40));
   await act(async () => {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: '1' }));
   });
-  expect(stored[0].wakeTime).toBe(new Date(2026, 11, 12, 9).getTime());
+  expect(stored[0].wakeTime).toBe(Date.now() + 3600000);
   expect(stored[0]).toMatchObject({
     title: 'Read again',
     note: 'Compare prices',

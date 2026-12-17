@@ -140,6 +140,7 @@ export default function SnoozePresetsCard({
   const [editing, setEditing] = useState<SnoozePreset>();
   const [confirm, setConfirm] = useState<SnoozePreset | 'reset'>();
   const [error, setError] = useState(false);
+  const [saving, setSaving] = useState(false);
   const now = useMinute();
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
@@ -147,12 +148,16 @@ export default function SnoozePresetsCard({
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   );
   async function save(next: SnoozePreset[]) {
+    if (saving) return;
+    setSaving(true);
     setError(false);
     try {
       await setPresets(next);
       setEditing(undefined);
     } catch {
       setError(true);
+    } finally {
+      setSaving(false);
     }
   }
   const reorder = ({ active, over }: DragEndEvent) => {
@@ -170,77 +175,81 @@ export default function SnoozePresetsCard({
     );
   return (
     <section>
-      <div className='page-heading'>
-        <h1>Presets</h1>
-        <button
-          type='button'
-          className='btn btn-primary'
-          onClick={() =>
-            setEditing({
-              id: `custom_${Date.now()}`,
-              kind: 'relative',
-              titleTemplate: '',
-              relative: { hours: 1 },
-              icon: 'clock',
-            })
-          }
-        >
-          <Plus size={16} />
-          Add preset
-        </button>
-      </div>
-      <p className='page-summary'>
-        Drag presets to change their order in the popup. Keys 1–9 follow this
-        order.
-      </p>
-      {error && !editing && (
-        <p role='alert' className='form-error'>
-          Could not save your presets. Try again.
+      <fieldset disabled={saving} aria-busy={saving} className='min-w-0'>
+        <div className='page-heading'>
+          <h1>Presets</h1>
+          <button
+            type='button'
+            className='btn btn-primary'
+            onClick={() =>
+              setEditing({
+                id: `custom_${Date.now()}`,
+                kind: 'relative',
+                titleTemplate: '',
+                relative: { hours: 1 },
+                icon: 'clock',
+              })
+            }
+          >
+            <Plus size={16} />
+            Add preset
+          </button>
+        </div>
+        <p className='page-summary'>
+          Drag presets to change their order in the popup. Keys 1–9 follow this
+          order.
         </p>
-      )}
-      <DndContext sensors={sensors} onDragEnd={reorder}>
-        <SortableContext
-          items={presets.map((p) => p.id)}
-          strategy={verticalListSortingStrategy}
-        >
-          <div className='preset-list'>
-            {presets.length === 0 && (
-              <p className='muted py-8'>
-                No presets. You can still pick a date or set a recurring snooze.
-              </p>
-            )}
-            {presets.map((p) => {
-              const { title, when } = presetDisplay(p, settings, now);
-              return (
-                <Row
-                  key={p.id}
-                  preset={p}
-                  title={title}
-                  when={when}
-                  onEdit={() => setEditing(p)}
-                  onRemove={() => setConfirm(p)}
-                />
-              );
-            })}
-          </div>
-        </SortableContext>
-      </DndContext>
-      <div className='preset-footer'>
-        <a
-          className='text-primary text-[13px] font-medium hover:underline'
-          href='#settings'
-        >
-          Change day and week settings
-        </a>
-        <button
-          type='button'
-          className='btn btn-ghost muted'
-          onClick={() => setConfirm('reset')}
-        >
-          <RotateCcw size={15} />
-          Restore defaults
-        </button>
-      </div>
+        {error && !editing && (
+          <p role='alert' className='form-error'>
+            Could not save your presets. Try again.
+          </p>
+        )}
+        <DndContext sensors={sensors} onDragEnd={reorder}>
+          <SortableContext
+            disabled={saving}
+            items={presets.map((p) => p.id)}
+            strategy={verticalListSortingStrategy}
+          >
+            <div className='preset-list'>
+              {presets.length === 0 && (
+                <p className='muted py-8'>
+                  No presets. You can still pick a date or set a recurring
+                  snooze.
+                </p>
+              )}
+              {presets.map((p) => {
+                const { title, when } = presetDisplay(p, settings, now);
+                return (
+                  <Row
+                    key={p.id}
+                    preset={p}
+                    title={title}
+                    when={when}
+                    onEdit={() => setEditing(p)}
+                    onRemove={() => setConfirm(p)}
+                  />
+                );
+              })}
+            </div>
+          </SortableContext>
+        </DndContext>
+        <div className='preset-footer'>
+          <a
+            className='text-primary text-[13px] font-medium hover:underline'
+            href='#settings'
+          >
+            Change day and week settings
+          </a>
+          <button
+            type='button'
+            className='btn btn-ghost muted'
+            onClick={() => setConfirm('reset')}
+          >
+            <RotateCcw size={15} />
+            Restore defaults
+          </button>
+        </div>
+      </fieldset>
       {confirm && (
         <Confirm
           title={

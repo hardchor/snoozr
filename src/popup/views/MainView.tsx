@@ -4,6 +4,7 @@ import { CalendarDays, Repeat2 } from 'lucide-react';
 
 import PresetIcon from '../../components/PresetIcon';
 import { presetDisplay } from '../../utils/display';
+import { calculatePresetWakeTime } from '../../utils/presets';
 import { useMinute } from '../../utils/useSchedule';
 import { usePopup } from '../draft';
 
@@ -12,11 +13,18 @@ export default function MainView() {
   const now = useMinute();
   const options = useMemo(
     () =>
-      presets.map((preset) => ({
-        preset,
-        ...presetDisplay(preset, settings, now),
-      })),
-    [presets, settings, now]
+      presets.map((preset) => {
+        const preview = presetDisplay(preset, settings, now);
+        // Keep calendar rules pinned to the preview. Delays start on activation.
+        const activate = () =>
+          snooze(
+            preset.kind === 'relative'
+              ? calculatePresetWakeTime(preset, settings)
+              : preview.wake.getTime()
+          );
+        return { preset, ...preview, activate };
+      }),
+    [presets, settings, now, snooze]
   );
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
@@ -35,12 +43,12 @@ export default function MainView() {
       const option = options[Number(event.key) - 1];
       if (option) {
         event.preventDefault();
-        snooze(option.wake.getTime());
+        option.activate();
       }
     }
     window.addEventListener('keydown', shortcut);
     return () => window.removeEventListener('keydown', shortcut);
-  }, [busy, options, snooze]);
+  }, [busy, options]);
 
   return (
     <section className='quick-view'>
@@ -51,7 +59,7 @@ export default function MainView() {
         </a>
       </div>
       <div className='quick-list'>
-        {options.map(({ preset, title, when, wake }, i) => (
+        {options.map(({ preset, title, when, wake, activate }, i) => (
           <button
             type='button'
             key={preset.id}
@@ -67,7 +75,7 @@ export default function MainView() {
                 ?.querySelectorAll('button')
                 [index]?.focus();
             }}
-            onClick={() => snooze(wake.getTime())}
+            onClick={activate}
             disabled={busy}
             aria-keyshortcuts={i < 9 ? String(i + 1) : undefined}
           >

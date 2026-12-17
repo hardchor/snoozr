@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Check, Moon, Sunrise } from 'lucide-react';
 
 import TimeField from '../components/TimeField';
@@ -17,13 +17,18 @@ export default function SnoozrSettingsCard({
   handleSettingsChange,
 }: Props) {
   const [status, setStatus] = useState<'saved' | 'saving' | 'error'>();
+  const outstanding = useRef(0);
   async function change(update: Partial<SnoozrSettings>) {
-    setStatus('saving');
+    if (!outstanding.current) setStatus('saving');
+    outstanding.current += 1;
     try {
       await handleSettingsChange(update);
-      setStatus('saved');
     } catch {
       setStatus('error');
+    } finally {
+      outstanding.current -= 1;
+      if (!outstanding.current)
+        setStatus((previous) => (previous === 'error' ? 'error' : 'saved'));
     }
   }
   if (settingsLoading)

@@ -215,7 +215,10 @@ export default function ManageSnoozedTabs({
               current.wakeStatus ||
               current.wakeTime !== edit.wakeTime ||
               current.note !== edit.note ||
-              current.title !== edit.title
+              current.title !== edit.title ||
+              current.isRecurring !== edit.isRecurring ||
+              JSON.stringify(current.recurrencePattern) !==
+                JSON.stringify(edit.recurrencePattern)
             )
               throw new Error('This snooze changed. Reopen it before editing.');
             await changeSnooze({
