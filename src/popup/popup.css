@@ -1,0 +1,255 @@
+.popup-root {
+  min-width: 320px;
+  scrollbar-gutter: auto;
+}
+.popup-root body {
+  margin: 0 auto;
+  width: 360px;
+  min-width: 320px;
+  max-width: 100vw;
+}
+.popup-shell {
+  display: flex;
+  flex-direction: column;
+  background: var(--color-base-100);
+  max-height: 600px;
+  font-size: 13px;
+}
+.popup-heading {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 12px 14px 12px 18px;
+}
+.popup-heading .brand {
+  gap: 7px;
+  margin-right: auto;
+  font-size: 21px;
+}
+.popup-heading .brand svg {
+  width: 29px;
+  height: 29px;
+}
+.popup-heading .icon-btn svg {
+  width: 17px;
+  height: 17px;
+}
+.current-page {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 11px;
+  margin: 0 16px;
+  border-radius: 12px;
+  background: var(--color-base-200);
+  padding: 10px 13px 10px 10px;
+  text-align: left;
+}
+.current-page:hover {
+  background: var(--tint);
+}
+.current-page:hover > svg {
+  color: var(--color-primary);
+}
+.current-page .favicon {
+  width: 34px;
+  height: 34px;
+}
+.current-page .font-semibold {
+  line-height: 20px;
+}
+.current-page .hint {
+  margin-top: 1px;
+}
+.quick-view {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.quick-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 18px 20px 6px;
+}
+.quick-heading h1 {
+  font-weight: 650;
+  font-size: 13px;
+  letter-spacing: -0.015em;
+}
+.quick-heading a {
+  color: var(--color-primary);
+  font-weight: 500;
+  font-size: 12px;
+}
+.quick-heading a:hover {
+  text-decoration: underline;
+}
+.quick-list {
+  padding: 3px 10px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.quick-action {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-radius: 10px;
+  padding: 0 10px;
+  width: 100%;
+  height: 45px;
+  font-weight: 500;
+  font-size: 14px;
+}
+.quick-action svg,
+.more-times svg {
+  color: var(--color-primary);
+}
+.quick-action svg {
+  transition: transform 0.18s;
+}
+.quick-action:hover,
+.quick-action:focus-visible {
+  background: var(--tint);
+  color: var(--color-primary);
+}
+.quick-action:hover svg {
+  transform: scale(1.09) rotate(-8deg);
+}
+.quick-time {
+  color: var(--muted);
+  font-weight: 450;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.quick-action:hover .quick-time {
+  color: inherit;
+}
+.quick-action kbd {
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--color-base-200);
+  width: 20px;
+  height: 20px;
+  color: var(--muted);
+  font:
+    500 11px Inter,
+    sans-serif;
+}
+.more-times {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 11px 16px 16px;
+}
+.more-times .btn {
+  padding: 0 8px;
+}
+.manager-link {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border-top: 1px solid var(--line);
+  background: var(--color-base-200);
+  padding: 13px 20px;
+  color: var(--muted);
+  font-weight: 550;
+}
+.manager-link:hover {
+  color: var(--color-primary);
+}
+.next-summary {
+  margin-left: auto;
+  font-weight: 500;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.next-summary[data-attention='true'] {
+  color: var(--attention);
+}
+@media (max-width: 350px) {
+  .quick-action {
+    gap: 7px;
+  }
+  .manager-link {
+    gap: 6px;
+    padding-inline: 14px;
+  }
+}
+.manager-link svg:last-child {
+  transition: transform 0.15s;
+}
+.manager-link:hover svg:last-child {
+  transform: translate(1px, -1px);
+}
+.schedule-view {
+  animation: appear 0.16s ease-out;
+  padding: 6px 20px 12px;
+  overflow: auto;
+}
+.schedule-heading {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0 0 5px -8px;
+}
+.schedule-heading h1 {
+  font-weight: 650;
+  font-size: 16px;
+  letter-spacing: -0.035em;
+}
+.schedule-view .form-stack {
+  gap: 14px;
+}
+.popup-root .snoozr-dialog .modal-box {
+  padding: 18px;
+}
+.popup-root .snoozr-dialog .btn {
+  padding-inline: 11px;
+}
+.popup-root .snoozr-dialog .modal-action {
+  gap: 4px;
+}
+.popup-root .snoozr-dialog .form-stack {
+  gap: 12px;
+}
+.popup-root .snoozr-dialog .dialog-heading {
+  margin-bottom: 10px;
+}
+
+.schedule-view .wake-time {
+  margin: 8px 0 12px;
+}
+.schedule-view .day {
+  height: 28px;
+}
+.schedule-view .calendar-grid {
+  row-gap: 1px;
+}
+
+/* Chrome may limit the toolbar popup to the space left below its toolbar. */
+@media (max-height: 555px) {
+  .popup-heading {
+    padding-block: 8px;
+  }
+  .manager-link {
+    padding-block: 10px;
+  }
+  .popup-shell:has(.schedule-view) .popup-heading {
+    display: none;
+  }
+  .popup-shell:has(.schedule-view) .current-page {
+    margin-top: 8px;
+  }
+  .schedule-view .day {
+    height: 25px;
+  }
+  .schedule-view .wake-time {
+    margin-block: 5px 8px;
+  }
+  .schedule-view {
+    padding-bottom: 8px;
+  }
+}

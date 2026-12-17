@@ -56,10 +56,13 @@ export const formatHumanFriendlyDate = (timestamp: number): string => {
   return `${dateStr} at ${timeStr}`;
 };
 
-export const calculateTimeLeft = (wakeTime: number): string => {
-  const now = Date.now();
+export const calculateTimeLeft = (
+  wakeTime: number,
+  now = Date.now()
+): string => {
   const diff = wakeTime - now;
   if (diff <= 0) return 'Now';
+  if (diff < 60000) return '<1m';
   const days = Math.floor(diff / (1000 * 60 * 60 * 24));
   const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
   const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
