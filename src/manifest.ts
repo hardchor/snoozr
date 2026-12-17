@@ -5,7 +5,7 @@ const manifest: ManifestV3Export = {
   name: 'Snoozr',
   version: '1.7.1',
   description:
-    'Temporarily put tabs to sleep and have them reappear when you need them',
+    'Snooze a tab and have it reopen later. Choose a time, leave yourself a note, or set a repeating schedule.',
   permissions: [
     'storage',
     'tabs',
