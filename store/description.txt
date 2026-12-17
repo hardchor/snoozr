@@ -1,0 +1,14 @@
+You found the train you want, but tickets go on sale Friday. Snooze the tab until then. Snoozr closes it now and reopens the page when it’s time.
+
+Click Snoozr in your toolbar or right-click a page and choose “Snooze this tab.”
+
+• Pick Tonight, Tomorrow or This weekend. You can also choose a date and time or customize these presets.
+• Leave yourself a note, like “Check if breakfast is included.” Notes can appear in Chrome notifications.
+• Set a page to reopen on a schedule. Try your planning board every Monday or your timesheet every Friday.
+• Search snoozed tabs by title, site or note. Change the time or choose Wake now to bring a page back early.
+
+If Chrome is closed when tabs are due, Snoozr reopens them in the background when you return. Your current tab stays active. If several tabs are due, you get one notification for the group.
+
+Snoozr saves the page address, not a snapshot. Save any unfinished work before you snooze.
+
+No Snoozr account needed. Snoozed tabs, notes and schedules are stored in your local Chrome profile. Chrome can sync your presets and time preferences if you have sync turned on.

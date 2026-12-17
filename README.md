@@ -49,13 +49,13 @@ If Snoozr couldn’t confirm that a page opened, check your open tabs before cho
 
 ## Releasing to Chrome Web Store
 
+Review the [store copy and artwork](store/README.md) before publishing.
+
 > The release script requires the [GitHub CLI](https://cli.github.com/) (`gh`) to be installed and authenticated.
 
-1. ✏️ **Bump the version and build the zip** automatically:
-   - Run `pnpm bump-and-build <patch|minor|major|x.y.z>`
-   - This will:
-     - Bump the version in `src/manifest.ts` (using [semver](https://www.npmjs.com/package/semver))
-     - Run `pnpm build:zip` to generate the release artefact
+1. **Build the extension ZIP**:
+   - If the release PR already set the version, run `pnpm build:zip` from the merged commit.
+   - Otherwise, `pnpm bump-and-build <patch|minor|major|x.y.z>` changes the manifest, commits and pushes the change, then builds the ZIP.
 2. 🤖 **Run the release script**:
    - Run `./scripts/release.sh`
    - This will:
