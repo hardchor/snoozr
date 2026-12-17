@@ -14,11 +14,12 @@ import {
  */
 const useSettings = (): [
   SnoozrSettings,
-  (partial: Partial<SnoozrSettings>) => void,
+  (partial: Partial<SnoozrSettings>) => Promise<void>,
   boolean,
 ] => {
   const [settings, setSettings] = useState<SnoozrSettings>(DEFAULT_SETTINGS);
   const [loading, setLoading] = useState(true);
+  const [pending, setPending] = useState<Partial<SnoozrSettings>[]>([]);
 
   useEffect(() => {
     let mounted = true;
@@ -33,15 +34,22 @@ const useSettings = (): [
     };
   }, []);
 
-  const setPartialSettings = (partial: Partial<SnoozrSettings>) => {
-    setSettings((prev) => {
-      const updated = { ...prev, ...partial };
-      setSnoozrSettings(updated);
-      return updated;
-    });
-  };
+  async function setPartialSettings(partial: Partial<SnoozrSettings>) {
+    setPending((updates) => [...updates, partial]);
+    try {
+      await setSnoozrSettings(partial);
+      setSettings((prev) => ({ ...prev, ...partial }));
+    } finally {
+      setPending((updates) => updates.slice(1));
+    }
+  }
 
-  return [settings, setPartialSettings, loading];
+  // A second time edit must see the pending hour or minute immediately.
+  const current = pending.reduce<SnoozrSettings>(
+    (value, update) => ({ ...value, ...update }),
+    settings
+  );
+  return [current, setPartialSettings, loading];
 };
 
 export default useSettings;

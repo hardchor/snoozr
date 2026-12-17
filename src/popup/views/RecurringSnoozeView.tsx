@@ -1,246 +1,49 @@
-import React, { useEffect, useId, useState } from 'react';
+import React, { useState } from 'react';
 import { Link } from '@tanstack/react-router';
-import { Pencil } from 'lucide-react';
+import { ArrowLeft, Repeat2 } from 'lucide-react';
 
-import EditTabMetaModal from '../../components/EditTabMetaModal';
 import RecurrenceFields from '../../components/RecurrenceFields';
 import { RecurrencePattern } from '../../types';
-import { computeWeekdayIndices, getAllDayIndices } from '../../utils/datetime';
-import { nextOccurrence } from '../../utils/recurrence';
-import changeSnooze from '../../utils/snoozes';
-import useSettings from '../../utils/useSettings';
-import { useDraft } from '../draft';
+import useNextWake from '../../utils/useNextWake';
+import { usePopup } from '../draft';
 
-// Accessible Form Control component using function declaration with destructured props
-
-function RecurringSnoozeView(): React.ReactElement {
-  // Generate unique IDs for form elements
-  const patternId = useId();
-  const timeId = useId();
-  const daysOfWeekId = useId();
-  const dayOfMonthId = useId();
-  const endDateId = useId();
-
-  const [error, setError] = useState('');
-  const {
-    activeTab,
-    loading,
-    editedTitle,
-    setEditedTitle,
-    editedNote,
-    setEditedNote,
-  } = useDraft();
-  const [recurrenceType, setRecurrenceType] =
-    useState<RecurrencePattern['type']>('daily');
-  const [time, setTime] = useState<string>('09:00');
-  const [selectedDays, setSelectedDays] = useState<number[]>([1, 2, 3, 4, 5]); // Default to weekdays
-  const [dayOfMonth, setDayOfMonth] = useState<number>(1);
-  const [endDate, setEndDate] = useState<string>('');
-  const [settings] = useSettings();
-  const [isEditing, setIsEditing] = useState(false);
-  const toggleEdit = () => {
-    if (!editedTitle && activeTab?.title) setEditedTitle(activeTab.title);
-    setIsEditing(true);
-  };
-
-  // Set default time and days based on settings
-  useEffect(() => {
-    const now = new Date();
-
-    if (recurrenceType === 'weekdays') {
-      const weekdays = computeWeekdayIndices(
-        settings.startOfWeek,
-        settings.startOfWeekend
-      );
-      setSelectedDays(weekdays);
-    } else if (recurrenceType === 'daily') {
-      setSelectedDays(getAllDayIndices());
-    } else if (recurrenceType === 'weekly') {
-      if (selectedDays.length === 0) {
-        setSelectedDays([now.getDay()]);
-      }
-    }
-  }, [settings, recurrenceType, selectedDays.length]);
-
-  const toggleDay = (day: number): void => {
-    if (selectedDays.includes(day)) {
-      setSelectedDays(selectedDays.filter((d) => d !== day));
-    } else {
-      setSelectedDays([...selectedDays, day].sort());
-    }
-  };
-
-  const recurrencePattern: RecurrencePattern = {
-    type: recurrenceType,
-    time,
-    daysOfWeek: selectedDays,
-  };
-  if (recurrenceType === 'monthly') {
-    recurrencePattern.dayOfMonth = dayOfMonth;
-  }
-  if (endDate) {
-    recurrencePattern.endDate = new Date(endDate).getTime();
-  }
-
-  const firstWakeTimeMs = nextOccurrence(
-    recurrencePattern,
-    new Date(),
-    settings
-  );
-  const handleSnooze = async (): Promise<void> => {
-    if (!activeTab?.id) return;
-    if (!firstWakeTimeMs) {
-      setError('Select a future occurrence.');
-      return;
-    }
-
-    const titleFromEditor = editedTitle.trim();
-    const noteFromEditor = editedNote.trim();
-    const tabInfo = {
-      url: activeTab.url,
-      title: titleFromEditor || activeTab.title,
-      favicon: activeTab.favIconUrl,
-      note: noteFromEditor ? noteFromEditor.slice(0, 300) : undefined,
-      createdAt: Date.now(),
-      wakeTime: firstWakeTimeMs,
-      isRecurring: true,
-      recurrencePattern,
-    };
-
-    try {
-      await changeSnooze({
-        type: 'create',
-        source: activeTab.id,
-        tab: tabInfo,
-      });
-      window.close();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not snooze the tab.');
-    }
-  };
-
-  if (loading) {
-    return (
-      <div className='flex min-h-[300px] items-center justify-center'>
-        <span className='loading loading-spinner loading-lg' />
-      </div>
-    );
-  }
-
+export default function RecurringSnoozeView() {
+  const { settings, busy, snooze } = usePopup();
+  const [pattern, setPattern] = useState<RecurrencePattern>({
+    type: 'daily',
+    time: settings.startOfDay,
+  });
+  const result = useNextWake(pattern, settings);
   return (
-    <div className='card bg-base-100 mx-auto w-full max-w-sm min-w-[20rem] shadow-xl'>
-      <div className='card-body p-5'>
-        {error && (
-          <div role='alert' className='alert alert-error'>
-            {error}
-          </div>
-        )}
-        <div className='mb-4 flex items-center'>
-          <Link
-            to='/'
-            className='btn btn-circle btn-ghost btn-sm mr-2'
-            aria-label='Back to main menu'
-            viewTransition={{ types: ['slide-right'] }}
-          >
-            <svg
-              xmlns='http://www.w3.org/2000/svg'
-              fill='none'
-              viewBox='0 0 24 24'
-              strokeWidth={2}
-              stroke='currentColor'
-              className='h-6 w-6'
-            >
-              <path
-                strokeLinecap='round'
-                strokeLinejoin='round'
-                d='M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18'
-              />
-            </svg>
-          </Link>
-          <h2 className='card-title text-primary'>Recurring Snooze</h2>
-        </div>
-
-        {activeTab && (
-          <div className='bg-base-100 mb-4 rounded-lg p-3 shadow-2xs'>
-            <div className='flex w-full items-center'>
-              {activeTab.favIconUrl && (
-                <img
-                  src={activeTab.favIconUrl}
-                  alt='Tab favicon'
-                  className='mr-3 h-5 w-5'
-                  onError={(e) => {
-                    e.currentTarget.style.display = 'none';
-                  }}
-                />
-              )}
-              <div className='flex-1 truncate text-sm font-medium'>
-                {editedTitle || activeTab.title}
-              </div>
-              <button
-                type='button'
-                className='btn btn-ghost btn-xs ml-2'
-                onClick={toggleEdit}
-                aria-label='Edit title and note'
-              >
-                <Pencil className='h-3.5 w-3.5' strokeWidth={2} />
-              </button>
-            </div>
-            <EditTabMetaModal
-              open={isEditing}
-              titleValue={editedTitle}
-              noteValue={editedNote}
-              setTitleValue={setEditedTitle}
-              setNoteValue={setEditedNote}
-              onClear={() => {
-                setEditedTitle('');
-                setEditedNote('');
-                setIsEditing(false);
-              }}
-              onClose={() => setIsEditing(false)}
-            />
-          </div>
-        )}
-
-        <form className='space-y-4' onSubmit={(e) => e.preventDefault()}>
-          <RecurrenceFields
-            recurrenceType={recurrenceType}
-            setRecurrenceType={(val) => setRecurrenceType(val)}
-            time={time}
-            setTime={(val) => setTime(val)}
-            selectedDays={selectedDays}
-            toggleDay={(d) => toggleDay(d)}
-            dayOfMonth={dayOfMonth}
-            setDayOfMonth={(val) => setDayOfMonth(val)}
-            endDate={endDate}
-            setEndDate={(val) => setEndDate(val)}
-            settings={settings}
-            ids={{
-              patternId,
-              timeId,
-              daysOfWeekId,
-              dayOfMonthId,
-              endDateId,
-            }}
-          />
-
-          <p className='text-sm' aria-live='polite'>
-            {firstWakeTimeMs
-              ? `Next: ${new Date(firstWakeTimeMs).toLocaleString()}`
-              : 'Select a future occurrence.'}
-          </p>
-          <div className='card-actions mt-4'>
-            <button
-              type='button'
-              className='btn btn-primary btn-block'
-              onClick={handleSnooze}
-            >
-              Set Recurring Snooze
-            </button>
-          </div>
-        </form>
+    <section className='schedule-view'>
+      <div className='schedule-heading'>
+        <Link to='/' className='icon-btn' aria-label='Back to snooze times'>
+          <ArrowLeft />
+        </Link>
+        <h1>Recurring snooze</h1>
       </div>
-    </div>
+      <form
+        className='form-stack'
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (result.next) snooze(result.next, pattern);
+        }}
+      >
+        <RecurrenceFields
+          pattern={pattern}
+          onChange={setPattern}
+          settings={settings}
+          result={result}
+        />
+        <button
+          className='btn btn-primary'
+          type='submit'
+          disabled={busy || !result.next}
+        >
+          <Repeat2 size={17} />
+          Snooze tab
+        </button>
+      </form>
+    </section>
   );
 }
-
-export default RecurringSnoozeView;

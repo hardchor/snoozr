@@ -53,7 +53,7 @@ const router = createRouter({
   routeTree,
   history: memoryHistory,
   defaultPreload: 'render',
-  defaultViewTransition: true,
+  defaultViewTransition: false,
 });
 
 // Register things for typesafety

@@ -2,8 +2,9 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { SnoozedTab } from '../../types';
 
+import { SnoozedTab } from '../../types';
+import { DEFAULT_SNOOZE_PRESETS } from '../../utils/presets';
 import Popup from '../Popup';
 
 let stored: SnoozedTab[];
@@ -17,7 +18,7 @@ async function click(label: string) {
     host.querySelectorAll<HTMLElement>('button,a')
   ).find(
     (el) =>
-      el.getAttribute('aria-label') === label ||
+      el.getAttribute('aria-label')?.startsWith(label) ||
       el.textContent?.trim().startsWith(label)
   );
   if (!target) throw new Error(`Missing button: ${label}`);
@@ -32,6 +33,12 @@ beforeEach(async () => {
   }));
   vi.stubGlobal('scrollTo', vi.fn());
   vi.stubGlobal('close', vi.fn());
+  HTMLDialogElement.prototype.showModal = function showModal() {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function close() {
+    this.open = false;
+  };
   stored = [];
   let applyCommand: typeof import('../../background/commands').default;
   vi.stubGlobal('chrome', {
@@ -44,15 +51,35 @@ beforeEach(async () => {
           return { ok: true };
         }),
     },
-    tabs: { remove: vi.fn(), query: async () => [page] },
+    tabs: {
+      remove: vi.fn(),
+      get: vi.fn(async (id: number) =>
+        id === page.id ? page : { id, url: 'https://other.example/' }
+      ),
+      query: async () => [page],
+    },
     storage: {
+      onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
       local: {
         get: async () => ({ snoozedTabs: stored }),
         set: async (data: { snoozedTabs: SnoozedTab[] }) => {
           stored = data.snoozedTabs;
         },
       },
-      sync: { get: (_: unknown, cb: (v: object) => void) => cb({}) },
+      sync: {
+        get: (_: unknown, cb: (v: object) => void) =>
+          cb({
+            snoozePresets: [
+              ...DEFAULT_SNOOZE_PRESETS,
+              {
+                id: 'quick',
+                kind: 'relative',
+                titleTemplate: 'Quick break',
+                relative: { hours: 0.01 },
+              },
+            ],
+          }),
+      },
     },
   });
   ({ default: applyCommand } = await import('../../background/commands'));
@@ -66,8 +93,8 @@ beforeEach(async () => {
   });
 });
 afterEach(async () => {
-  if (host.querySelector('[aria-label="Back to main menu"]'))
-    await click('Back to main menu');
+  if (host.querySelector('[aria-label="Back to snooze times"]'))
+    await click('Back to snooze times');
   await act(async () => root.unmount());
   host.remove();
   vi.useRealTimers();
@@ -76,12 +103,12 @@ afterEach(async () => {
 
 it('sends the displayed Saturday 09:00 preset to the worker', async () => {
   const button = Array.from(host.querySelectorAll('button')).find((el) =>
-    el.textContent?.includes('This Weekend')
+    el.textContent?.includes('This weekend')
   );
   const wake = new Date(2026, 11, 12, 9);
-  expect(button?.textContent).toContain(
-    wake.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-  );
+  expect(button?.textContent).toContain('09:00');
+  expect(button?.title).toContain(wake.toLocaleString());
+  vi.setSystemTime(new Date(2026, 11, 12, 8, 59, 59));
   await act(async () => button?.click());
   expect(stored[0].wakeTime).toBe(wake.getTime());
   expect(alarm).toHaveBeenCalledWith(`snoozed-tab-${stored[0].id}`, {
@@ -90,14 +117,8 @@ it('sends the displayed Saturday 09:00 preset to the worker', async () => {
 });
 
 async function editDraft() {
-  const dialog = host.querySelector('dialog')!;
-  dialog.showModal = () => {
-    dialog.open = true;
-  };
-  dialog.close = () => {
-    dialog.open = false;
-  };
   await click('Edit title and note');
+  const dialog = host.querySelector('dialog')!;
   await act(async () => {
     const fill = (el: Element, value: string) => {
       Object.getOwnPropertyDescriptor(
@@ -114,8 +135,8 @@ async function editDraft() {
 
 it('keeps the edited draft on the custom route', async () => {
   await editDraft();
-  await click('Pick a Date/Time');
-  await click('Snooze until selected time');
+  await click('Pick a date');
+  await click('Snooze until Sun, Dec 13 at 09:00');
   expect(stored[0]).toMatchObject({
     url: page.url,
     title: 'Read again',
@@ -134,10 +155,10 @@ it('retains the source and draft across Back and a recurring save', async () => 
       ],
     },
   });
-  await click('Pick a Date/Time');
-  await click('Back to main menu');
-  await click('Recurring Snooze');
-  await click('Set Recurring Snooze');
+  await click('Pick a date');
+  await click('Back to snooze times');
+  await click('Recurring');
+  await click('Snooze tab');
   expect(chrome.tabs.remove).toHaveBeenCalledWith(page.id);
   expect(stored[0]).toMatchObject({
     url: page.url,
@@ -146,18 +167,35 @@ it('retains the source and draft across Back and a recurring save', async () => 
     isRecurring: true,
   });
 });
-it('saves preset changes and clears drafts on request', async () => {
+it('starts a short delay at click time even after its original preview expired', async () => {
+  vi.setSystemTime(new Date(2026, 11, 12, 8, 0, 40));
+  await click('Quick break');
+  expect(stored[0]?.wakeTime).toBe(Date.now() + 36000);
+  expect(alarm).toHaveBeenCalledWith(`snoozed-tab-${stored[0].id}`, {
+    when: Date.now() + 36000,
+  });
+});
+
+it('starts a full delay at keypress and keeps the draft', async () => {
   await editDraft();
-  await click('Later');
+  vi.setSystemTime(new Date(2026, 11, 12, 8, 0, 40));
+  await act(async () => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '1' }));
+  });
+  expect(stored[0].wakeTime).toBe(Date.now() + 3600000);
   expect(stored[0]).toMatchObject({
     title: 'Read again',
     note: 'Compare prices',
   });
+});
+it('clears drafts on request', async () => {
+  await editDraft();
   await click('Edit title and note');
   await click('Clear');
-  await click('Later');
-  expect(stored[1].title).toBe(page.title);
-  expect(stored[1].note).toBeUndefined();
+  await click('Done');
+  await click('In 1 hour');
+  expect(stored[0].title).toBe(page.title);
+  expect(stored[0].note).toBeUndefined();
 });
 it('never carries the draft to a new popup', async () => {
   await editDraft();
@@ -175,7 +213,20 @@ it('never carries the draft to a new popup', async () => {
   await act(async () => {
     root.render(<Popup />);
   });
-  await click('Later');
+  await click('In 1 hour');
   expect(stored[0].title).toBe('Other');
   expect(stored[0].note).toBeUndefined();
+});
+
+it('keeps the tab open if the original page has changed', async () => {
+  vi.mocked(chrome.tabs.get).mockResolvedValueOnce({
+    ...page,
+    url: 'https://other.example/',
+  } as chrome.tabs.Tab);
+  await click('In 1 hour');
+  expect(sendMessage).not.toHaveBeenCalled();
+  expect(chrome.tabs.remove).not.toHaveBeenCalled();
+  expect(host.querySelector('[role=alert]')?.textContent).toContain(
+    'The page changed'
+  );
 });

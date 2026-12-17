@@ -1,32 +1,9 @@
 @import 'tailwindcss';
-@plugin "daisyui" {
+@plugin 'daisyui' {
+  exclude: divider;
   themes:
     silk --default,
     dark --prefersdark;
-}
-
-/*
-  The default border color has changed to `currentColor` in Tailwind CSS v4,
-  so we've added these compatibility styles to make sure everything still
-  looks the same as it did with Tailwind CSS v3.
-
-  If we ever want to remove these styles, we need to add an explicit border
-  color utility to any element that depends on these defaults.
-*/
-@layer base {
-  *,
-  ::after,
-  ::before,
-  ::backdrop,
-  ::file-selector-button {
-    border-color: var(--color-gray-200, currentColor);
-  }
-}
-
-@font-face {
-  font-weight: 900;
-  src: url('./assets/fonts/Inter-Black.ttf');
-  font-family: 'Inter';
 }
 
 @font-face {
@@ -59,24 +36,6 @@
   font-family: 'Inter';
 }
 
-@font-face {
-  font-weight: 300;
-  src: url('./assets/fonts/Inter-Light.ttf');
-  font-family: 'Inter';
-}
-
-@font-face {
-  font-weight: 200;
-  src: url('./assets/fonts/Inter-ExtraLight.ttf');
-  font-family: 'Inter';
-}
-
-@font-face {
-  font-weight: 100;
-  src: url('./assets/fonts/Inter-Thin.ttf');
-  font-family: 'Inter';
-}
-
 :host {
   all: initial;
   font-weight: 500 !important;
@@ -91,4 +50,394 @@
 .popup-root:has(.modal:target),
 .popup-root:has(.modal-toggle:checked) {
   scrollbar-gutter: auto;
+}
+
+:root,
+:root[data-theme='silk'] {
+  color-scheme: light;
+  --color-base-100: #fff;
+  --color-base-200: #f7f8fc;
+  --color-base-300: #e5e6f0;
+  --color-base-content: #21233c;
+  --color-primary: #5650ce;
+  --color-primary-content: white;
+  --muted: #686e85;
+  --tint: #efefff;
+  --line: #e7e8f1;
+  --field-border: #d9dce8;
+  --danger: #bb344d;
+  --attention: #985310;
+  --mark: #7067ee;
+  --radius-field: 0.6rem;
+  --radius-box: 1rem;
+  --size-field: 0.25rem;
+  --radius-selector: 1rem;
+  --depth: 0;
+  --noise: 0;
+  background: var(--color-base-100);
+  color: var(--color-base-content);
+  font-family: Inter, system-ui, sans-serif;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --color-base-100: #1b1c2a;
+  --color-base-200: #141521;
+  --color-base-300: #343648;
+  --color-base-content: #f4f3ff;
+  --color-primary: #b6b1ff;
+  --color-primary-content: #191637;
+  --muted: #a9aec7;
+  --attention: #ffbe7d;
+  --tint: #302e52;
+  --line: #303245;
+  --field-border: #45475f;
+  --danger: #ff94a7;
+  --mark: #a9a2ff;
+}
+body {
+  font:
+    400 14px/1.5 Inter,
+    system-ui,
+    sans-serif;
+  letter-spacing: -0.012em;
+}
+svg.lucide {
+  flex: none;
+  stroke-width: 1.85;
+}
+button:enabled,
+select {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: default;
+}
+a,
+button {
+  transition:
+    background-color 0.15s,
+    color 0.15s,
+    box-shadow 0.15s,
+    transform 0.15s;
+}
+:is(button, a, select, input, textarea):focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.muted,
+.hint {
+  color: var(--muted);
+}
+.hint {
+  font-weight: 400;
+  font-size: 12px;
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 750;
+  font-size: 23px;
+  line-height: 1;
+  letter-spacing: -0.055em;
+}
+.brand svg {
+  color: var(--mark);
+}
+.icon-btn,
+.choice,
+.day {
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
+  align-items: center;
+  border-radius: 9px;
+  color: var(--muted);
+}
+.icon-btn {
+  width: 34px;
+  height: 34px;
+}
+.icon-btn svg {
+  width: 18px;
+  height: 18px;
+}
+.icon-btn:disabled {
+  opacity: 0.35;
+}
+.icon-btn:where(:enabled, a):hover,
+.choice:hover,
+.day:enabled:hover {
+  background: var(--tint);
+  color: var(--color-primary);
+}
+.btn {
+  gap: 7px;
+  box-shadow: none;
+  min-width: 0;
+  font-weight: 600;
+  font-size: 13px;
+  letter-spacing: -0.01em;
+  text-shadow: none;
+}
+.btn:not(.btn-primary, .btn-ghost, .danger) {
+  border: 1px solid var(--field-border);
+  background: var(--color-base-100);
+}
+.btn:not(.danger, .btn-primary):enabled:hover,
+a.btn:hover {
+  background: var(--tint);
+  color: var(--color-primary);
+}
+.danger.btn {
+  border: 0;
+  background: #bf3451;
+  color: white;
+}
+.danger.btn:hover {
+  background: #a42e48;
+}
+.icon-btn.delete:hover {
+  background: color-mix(in srgb, var(--danger) 9%, transparent);
+  color: var(--danger);
+}
+.favicon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--color-base-100);
+  width: 36px;
+  height: 36px;
+  color: var(--muted);
+}
+.favicon :is(img, svg) {
+  width: 19px;
+  height: 19px;
+  object-fit: contain;
+}
+.count {
+  border-radius: 7px;
+  background: var(--tint);
+  padding: 2px 7px;
+  color: var(--color-primary);
+  font-weight: 600;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.loading-view {
+  display: grid;
+  place-items: center;
+  min-height: 180px;
+  color: var(--color-primary);
+}
+
+.form-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  font-weight: 550;
+  font-size: 13px;
+}
+.field-name {
+  margin-bottom: 6px;
+  font-weight: 550;
+  font-size: 13px;
+}
+.select,
+.input,
+.textarea,
+.time-controls {
+  box-shadow: none;
+  border: 1px solid var(--field-border);
+  background-color: var(--color-base-100);
+  width: 100%;
+  min-width: 0;
+  font-weight: 400;
+  font-size: 14px;
+}
+.textarea {
+  min-height: 75px;
+  resize: vertical;
+}
+.time-controls {
+  display: flex;
+  align-items: center;
+  border-radius: var(--radius-field);
+  height: 40px;
+  font-variant-numeric: tabular-nums;
+}
+.time-controls select {
+  appearance: none;
+  border-radius: 8px;
+  background: transparent;
+  width: 50%;
+  height: 100%;
+  text-align: center;
+}
+.time-controls select:hover {
+  background: var(--tint);
+  color: var(--color-primary);
+}
+.time-controls option {
+  background: var(--color-base-100);
+  color: var(--color-base-content);
+}
+.form-error {
+  color: var(--danger);
+  font-size: 13px;
+}
+
+.snoozr-dialog {
+  backdrop-filter: blur(3px);
+  background: rgb(16 18 42 / 0.32);
+}
+.snoozr-dialog .modal-box {
+  animation: appear 0.18s ease-out;
+  box-shadow: 0 12px 64px #0e0e302b;
+  padding: 24px;
+  width: min(440px, calc(100% - 28px));
+  max-height: calc(100dvh - 28px);
+}
+.dialog-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+}
+.dialog-heading h2 {
+  font-weight: 650;
+  font-size: 19px;
+  letter-spacing: -0.04em;
+}
+.dialog-heading .icon-btn {
+  margin-right: -6px;
+}
+.form-stack .modal-action {
+  margin-top: 4px;
+}
+.week-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+}
+.choice {
+  border: 1px solid var(--line);
+  background: var(--color-base-200);
+  height: 35px;
+  font-weight: 550;
+  font-size: 12px;
+}
+.choice[aria-pressed='true'],
+.day[aria-pressed='true']:enabled {
+  border-color: transparent;
+  background: var(--color-primary);
+  color: var(--color-primary-content);
+}
+.next-wake {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-primary);
+  font-weight: 500;
+  font-size: 13px;
+}
+.calendar-grid {
+  gap: 2px 6px;
+  animation: appear 0.16s ease-out;
+}
+.calendar-grid span {
+  padding: 5px 0;
+  color: var(--muted);
+  font-size: 11px;
+  text-align: center;
+}
+.day {
+  position: relative;
+  height: 30px;
+  color: inherit;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.day[data-outside='true'] {
+  color: var(--muted);
+}
+.day[aria-current='date']::after {
+  position: absolute;
+  bottom: 2px;
+  border-radius: 50%;
+  background: currentColor;
+  width: 4px;
+  height: 4px;
+  content: '';
+}
+.day:disabled {
+  opacity: 0.33;
+}
+.wake-time {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  gap: 16px;
+  margin: 12px 0 16px;
+}
+.wake-time .time-field {
+  width: 48%;
+}
+.nudge {
+  display: flex;
+  flex: 1;
+  gap: 2px;
+  border-radius: 10px;
+  background: var(--color-base-200);
+  padding: 3px;
+}
+.nudge button {
+  flex: 1;
+  border-radius: 8px;
+  padding: 0 2px;
+  height: 34px;
+  color: var(--color-primary);
+  font-weight: 550;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.nudge button:disabled {
+  opacity: 0.45;
+}
+.nudge button:enabled:hover {
+  background: var(--tint);
+}
+.nudge button:active {
+  transform: scale(0.97);
+}
+.wake-time > span {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 40px;
+}
+@keyframes appear {
+  from {
+    transform: translateY(4px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }

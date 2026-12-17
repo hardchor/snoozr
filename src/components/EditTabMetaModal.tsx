@@ -1,84 +1,80 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useState } from 'react';
 
-interface EditTabMetaModalProps {
-  open: boolean;
-  titleValue: string;
-  noteValue: string;
-  setTitleValue: (v: string) => void;
-  setNoteValue: (v: string) => void;
-  onClear: () => void;
-  onClose: () => void;
+import Dialog from './Dialog';
+
+interface Details {
+  title: string;
+  note: string;
 }
 
-function EditTabMetaModal({
-  open,
-  titleValue,
-  noteValue,
-  setTitleValue,
-  setNoteValue,
-  onClear,
-  onClose,
-}: EditTabMetaModalProps): React.ReactElement {
-  const dialogRef = useRef<HTMLDialogElement | null>(null);
+interface FieldsProps {
+  details: Details;
+  onChange: (next: Details) => void;
+}
 
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (open) {
-      if (!dialog.open) dialog.showModal();
-    } else if (dialog.open) {
-      dialog.close();
-    }
-  }, [open]);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    const handleClose = () => {
-      if (open) onClose();
-    };
-    if (dialog) dialog.addEventListener('close', handleClose);
-    return () => {
-      if (dialog) dialog.removeEventListener('close', handleClose);
-    };
-  }, [open, onClose]);
-
+export function TabFields({ details, onChange }: FieldsProps) {
   return (
-    <dialog ref={dialogRef} className='modal'>
-      <div className='modal-box w-72'>
-        <h3 className='mb-3 text-lg font-bold'>Edit Title & Note</h3>
-        <div className='space-y-2'>
-          <input
-            type='text'
-            className='input input-bordered input-sm w-full'
-            placeholder='Edit tab title'
-            maxLength={200}
-            value={titleValue}
-            onChange={(e) => setTitleValue(e.target.value)}
-          />
-          <textarea
-            className='textarea textarea-bordered textarea-sm w-full'
-            placeholder='Add a note (optional)'
-            maxLength={300}
-            value={noteValue}
-            onChange={(e) => setNoteValue(e.target.value)}
-          />
-        </div>
-        <div className='modal-action'>
-          <button type='button' className='btn btn-ghost' onClick={onClear}>
-            Clear
-          </button>
-          <button type='button' className='btn btn-primary' onClick={onClose}>
-            Done
-          </button>
-        </div>
-      </div>
-      <form method='dialog' className='modal-backdrop'>
-        <button type='submit' aria-label='Close'>
-          close
-        </button>
-      </form>
-    </dialog>
+    <>
+      <label className='field'>
+        Page title
+        <input
+          type='text'
+          className='input'
+          placeholder='Use the original title'
+          maxLength={200}
+          value={details.title}
+          onChange={(e) => onChange({ ...details, title: e.target.value })}
+        />
+      </label>
+      <label className='field'>
+        <span className='flex items-center justify-between'>
+          Note <span className='hint'>{details.note.length}/300</span>
+        </span>
+        <textarea
+          className='textarea'
+          rows={3}
+          placeholder='What do you want to remember?'
+          maxLength={300}
+          value={details.note}
+          onChange={(e) => onChange({ ...details, note: e.target.value })}
+        />
+      </label>
+    </>
   );
 }
 
-export default EditTabMetaModal;
+export default function EditTabMetaModal({
+  details,
+  onChange,
+  onDismiss,
+}: FieldsProps & { onDismiss: () => void }) {
+  const [draft, setDraft] = useState(details);
+  return (
+    <Dialog title='Edit title and note' onDismiss={onDismiss}>
+      <form
+        className='form-stack'
+        onSubmit={(e) => {
+          e.preventDefault();
+          onChange(draft);
+        }}
+      >
+        <TabFields details={draft} onChange={setDraft} />
+        <div className='modal-action'>
+          <button
+            className='btn btn-ghost mr-auto'
+            type='button'
+            onClick={() => setDraft({ title: '', note: '' })}
+          >
+            Clear
+          </button>
+          <button className='btn btn-ghost' type='button' onClick={onDismiss}>
+            Cancel
+          </button>
+          <button className='btn btn-primary' type='submit'>
+            Done
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}

@@ -9,9 +9,7 @@ import {
 
 const useSnoozePresets = (): [
   SnoozePreset[],
-  (
-    updater: SnoozePreset[] | ((prev: SnoozePreset[]) => SnoozePreset[])
-  ) => void,
+  (next: SnoozePreset[]) => Promise<void>,
   boolean,
 ] => {
   const [presets, setPresetsState] = useState<SnoozePreset[]>(
@@ -32,15 +30,10 @@ const useSnoozePresets = (): [
     };
   }, []);
 
-  const setPresets = (
-    updater: SnoozePreset[] | ((prev: SnoozePreset[]) => SnoozePreset[])
-  ) => {
-    setPresetsState((prev) => {
-      const next = typeof updater === 'function' ? updater(prev) : updater;
-      setSnoozePresets(next);
-      return next;
-    });
-  };
+  async function setPresets(next: SnoozePreset[]) {
+    await setSnoozePresets(next);
+    setPresetsState(next);
+  }
 
   return [presets, setPresets, loading];
 };

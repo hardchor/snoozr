@@ -20,29 +20,25 @@ Temporarily put tabs to sleep and have them reappear exactly when you need them!
 - 🎨 **Tailwind CSS**: for hassle-free styling
 - 🌼 **DaisyUI**: for beautiful UI elements
 
-## Usage Instructions
+## Snooze a tab
 
-1. 📥 Install the extension from the Chrome Web Store or load it unpacked
-2. 🖱️ Right-click on a tab or click the extension icon to snooze a tab
-3. ⏱️ Select when you want the tab to reappear
-4. 💤 The tab will close and reopen at the specified time
+Click Snoozr in the toolbar or right-click the page and choose **Snooze this tab**. Select a preset or press its number (1–9). The time beside it is when the page will return. To add a note or change the title first, click the page name.
 
-### Backup and Restore (Export/Import)
+- **Pick a date** for a one-time return. Use the calendar and time controls, then check the date and time on the confirmation button.
+- **Recurring** shows the next wake-up as you choose days and a time. The optional end date includes that day.
+- **Presets** lets you add and reorder shortcuts. Leave the name blank for an automatic label. Change morning, evening and weekend times in **Settings**.
 
-- 📤 **Export**: Open the Options page → Manage Snoozed Tabs → click "Export JSON" to download all current snoozed tabs. The file includes metadata:
+## Find or change a snooze
 
-  - `exportedWithVersion`: the Snoozr version used for export
-  - `exportedAt`: export timestamp
-  - `snoozedTabs`: the exported tabs
+Open **Snoozed tabs**. Press `/` to search titles, URLs and notes. Click a time to reschedule. Clicking a title opens a copy and keeps the snooze. **Wake now** ends a one-time snooze or advances a recurring one.
 
-- 📥 **Import**: On the same page, click "Import JSON" and choose a Snoozr export file.
-  - You will be asked to choose:
-    - Replace: replaces your current snoozed tabs with the imported list (existing alarms are cleared and recreated)
-    - Merge: adds imported tabs to your current list (alarms are created only for the imported tabs; conflicting IDs are safely regenerated)
-  - Snoozr validates imported entries and skips invalid ones; a summary indicates how many were imported/skipped.
-  - Backward compatibility: Snoozr accepts both the new export format and legacy raw arrays of `SnoozedTab`.
+If Snoozr couldn’t confirm that a page opened, check your open tabs before choosing **Retry** under **Needs attention**.
 
-Note: exported JSON contains tab URLs and titles. Treat it as sensitive data.
+### Backup and restore
+
+**Export** saves a JSON file with the extension version, export time and your snoozed tabs. Keep it private: it contains URLs, titles and notes.
+
+**Import** accepts a Snoozr export or an older array of tabs. Snoozr reports invalid entries and skips them. **Merge** adds tabs to the current schedule. **Replace** asks for confirmation before replacing all current snoozes, including repeats.
 
 ## Development
 
