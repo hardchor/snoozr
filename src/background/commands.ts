@@ -1,56 +1,106 @@
-import { SnoozeCommand, SnoozedTab } from '../types';
+import { ReopenedTab, SnoozeCommand, SnoozedTab } from '../types';
+import { logger } from '../utils/logger';
+import { getReturn } from '../utils/returns';
 import { validTab } from '../utils/snoozes';
+import { requireFuture, save, snoozePages } from './schedule';
 import { allocate, wake } from './wake';
 
-async function save(
-  tabs: SnoozedTab[],
-  changes: SnoozedTab[],
-  previous: SnoozedTab[]
-) {
-  const attempted: SnoozedTab[] = [];
-  try {
-    // Schedule before committing. Alarm callbacks run behind this command.
-    await changes.reduce(async (pending, tab) => {
-      await pending;
-      if (tab.wakeStatus) return;
-      attempted.push(tab);
-      await chrome.alarms.create(`snoozed-tab-${tab.id}`, {
-        when: tab.wakeTime,
-      });
-    }, Promise.resolve());
-    await chrome.storage.local.set({ snoozedTabs: tabs });
-  } catch (error) {
-    await Promise.allSettled(
-      attempted.map(async (tab) => {
-        const old = previous.find((t) => t.id === tab.id);
-        const name = `snoozed-tab-${tab.id}`;
-        if (old) await chrome.alarms.create(name, { when: old.wakeTime });
-        else await chrome.alarms.clear(name);
-      })
-    );
-    throw error;
-  }
+async function readHistory(): Promise<ReopenedTab[]> {
+  const { historyEnabled, reopenedTabs = [] } = await chrome.storage.local.get([
+    'historyEnabled',
+    'reopenedTabs',
+  ]);
+  return historyEnabled === true ? reopenedTabs : [];
 }
 
 export default async function applyCommand(command: SnoozeCommand) {
+  if (command.type === 'setHistory' || command.type === 'clearHistory') {
+    if (command.type === 'clearHistory')
+      await chrome.storage.local.set({ reopenedTabs: [] });
+    else if (command.enabled)
+      await chrome.storage.local.set({ historyEnabled: true });
+    else
+      await chrome.storage.local.set({
+        historyEnabled: false,
+        reopenedTabs: [],
+      });
+    return;
+  }
   const { snoozedTabs: tabs = [] } = (await chrome.storage.local.get(
     'snoozedTabs'
   )) as { snoozedTabs?: SnoozedTab[] };
-  if (command.type === 'create' || command.type === 'edit') {
-    const { wakeTime } = command.type === 'create' ? command.tab : command;
-    if (
-      !Number.isFinite(wakeTime) ||
-      wakeTime <= Date.now() ||
-      Number.isNaN(new Date(wakeTime).getTime())
-    )
-      throw new Error('Choose a valid future time.');
+  if (command.type === 'create' || command.type === 'batch') {
+    await snoozePages(
+      tabs,
+      command.type === 'create' ? [command] : command.entries,
+      command.delayMs
+    );
+    return;
   }
+  if (command.type === 'postpone') {
+    const { source } = command;
+    const returned = await getReturn(await chrome.tabs.get(source));
+    if (!returned || returned.id !== command.id)
+      throw new Error('This is no longer the page Snoozr opened.');
+    const { title, url, note } = returned;
+    const createdAt = Date.now();
+    const delayMs = 3600000;
+    const history = await readHistory();
+    const remaining = history.filter(
+      (t) => t.id !== returned.id || t.openedAt !== returned.openedAt
+    );
+    await snoozePages(
+      tabs,
+      [
+        {
+          source,
+          tab: { title, url, note, createdAt, wakeTime: createdAt + delayMs },
+        },
+      ],
+      delayMs,
+      remaining.length < history.length ? remaining : undefined
+    );
+    return;
+  }
+  if (command.type === 'edit') requireFuture(command.wakeTime);
   const ids = new Set(tabs.map((t) => t.id));
-  if (command.type === 'create') {
-    const tab = { ...command.tab, id: allocate(ids) };
-    if (!tab.url) throw new Error('This page has no URL.');
-    await save([...tabs, tab], [tab], tabs);
-    await chrome.tabs.remove(command.source);
+  if (command.type === 'resnooze') {
+    const { wakeTime } = command;
+    requireFuture(wakeTime);
+    const reopenedTabs = await readHistory();
+    const returned = reopenedTabs.find((t) => t.id === command.id);
+    if (!returned) throw new Error('This page is no longer in history.');
+    const { title, url, note } = returned;
+    const tab = {
+      id: allocate(ids),
+      title,
+      url,
+      note,
+      createdAt: Date.now(),
+      wakeTime,
+    };
+    const session = await chrome.storage.session.get(null);
+    const key = Object.keys(session).find(
+      (k) =>
+        k.startsWith('returned:') &&
+        session[k].id === returned.id &&
+        session[k].openedAt === returned.openedAt
+    );
+    // Retire Not now before committing. A crash after the save must not
+    // leave another way to schedule the same occurrence.
+    if (key) await chrome.storage.session.remove(key);
+    try {
+      await save([...tabs, tab], [tab], tabs, {
+        lastSnooze: { wakeTime },
+        reopenedTabs: reopenedTabs.filter((t) => t.id !== command.id),
+      });
+    } catch (error) {
+      if (key)
+        await chrome.storage.session
+          .set({ [key]: returned })
+          .catch(() => logger.warn('Could not restore the return action'));
+      throw error;
+    }
     return;
   }
   if (command.type === 'merge' || command.type === 'replace') {

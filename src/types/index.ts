@@ -25,8 +25,30 @@ export interface SnoozedTabsExport {
   snoozedTabs: SnoozedTab[];
 }
 
+export const HISTORY_LIMIT = 50;
+
+export interface ReopenedTab {
+  id: number;
+  url: string;
+  title?: string;
+  note?: string;
+  openedAt: number;
+}
+
+export type RepeatChoice = { delayMs: number } | { wakeTime: number };
+
+export interface SnoozeSource {
+  source: number;
+  tab: Omit<SnoozedTab, 'id'>;
+}
+
 export type SnoozeCommand =
-  | { type: 'create'; source: number; tab: Omit<SnoozedTab, 'id'> }
+  | ({ type: 'create'; delayMs?: number } & SnoozeSource)
+  | { type: 'batch'; entries: SnoozeSource[]; delayMs?: number }
+  | { type: 'postpone'; source: number; id: number }
+  | { type: 'setHistory'; enabled: boolean }
+  | { type: 'clearHistory' }
+  | { type: 'resnooze'; id: number; wakeTime: number }
   | { type: 'delete' | 'wake'; id: number }
   | {
       type: 'edit';

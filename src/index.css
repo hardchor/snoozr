@@ -56,18 +56,21 @@
 :root[data-theme='silk'] {
   color-scheme: light;
   --color-base-100: #fff;
-  --color-base-200: #f7f8fc;
-  --color-base-300: #e5e6f0;
-  --color-base-content: #21233c;
-  --color-primary: #5650ce;
+  --color-base-200: #f8f7fc;
+  --color-base-300: #e8e4f2;
+  --color-base-content: #231939;
+  --color-primary: #6042c5;
   --color-primary-content: white;
-  --muted: #686e85;
-  --tint: #efefff;
-  --line: #e7e8f1;
-  --field-border: #d9dce8;
+  --muted: #6a647e;
+  --tint: #efeaff;
+  --line: #eae6f3;
+  --field-border: #d7d1e6;
   --danger: #bb344d;
   --attention: #985310;
-  --mark: #7067ee;
+  --violet: #907eff;
+  --gold: #ffb936;
+  --gold-ink: #a45b04;
+  --gold-tint: #fff1ce;
   --radius-field: 0.6rem;
   --radius-box: 1rem;
   --size-field: 0.25rem;
@@ -80,19 +83,20 @@
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --color-base-100: #1b1c2a;
-  --color-base-200: #141521;
-  --color-base-300: #343648;
-  --color-base-content: #f4f3ff;
-  --color-primary: #b6b1ff;
-  --color-primary-content: #191637;
-  --muted: #a9aec7;
+  --color-base-100: #1d1930;
+  --color-base-200: #161326;
+  --color-base-300: #39344e;
+  --color-base-content: #fffaee;
+  --color-primary: #baacff;
+  --color-primary-content: #241844;
+  --muted: #b6afca;
   --attention: #ffbe7d;
-  --tint: #302e52;
-  --line: #303245;
-  --field-border: #45475f;
+  --tint: #372e5a;
+  --line: #38324e;
+  --field-border: #554c71;
   --danger: #ff94a7;
-  --mark: #a9a2ff;
+  --gold-ink: var(--gold);
+  --gold-tint: #473423;
 }
 body {
   font:
@@ -133,16 +137,22 @@ button {
   font-size: 12px;
 }
 .brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 750;
-  font-size: 23px;
-  line-height: 1;
-  letter-spacing: -0.055em;
+  display: block;
+  flex: none;
+  color: var(--color-base-content);
 }
-.brand svg {
-  color: var(--mark);
+.lucide-sticky-note {
+  fill: var(--gold-tint);
+  color: var(--gold-ink);
+}
+:is(.quick-action, .preset-symbol, .setting-pair, .icon-btn) .lucide-moon {
+  fill: var(--violet);
+  color: var(--color-primary);
+}
+:is(.quick-action, .preset-symbol, .setting-pair, .icon-btn)
+  :is(.lucide-sun, .lucide-sunrise) {
+  fill: var(--gold);
+  color: var(--gold-ink);
 }
 .icon-btn,
 .choice,
@@ -219,9 +229,9 @@ a.btn:hover {
 }
 .count {
   border-radius: 7px;
-  background: var(--tint);
+  background: var(--gold-tint);
   padding: 2px 7px;
-  color: var(--color-primary);
+  color: var(--gold-ink);
   font-weight: 600;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
@@ -373,10 +383,13 @@ a.btn:hover {
   position: absolute;
   bottom: 2px;
   border-radius: 50%;
-  background: currentColor;
+  background: var(--gold-ink);
   width: 4px;
   height: 4px;
   content: '';
+}
+.day[aria-pressed='true']::after {
+  background: currentColor;
 }
 .day:disabled {
   opacity: 0.33;

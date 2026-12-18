@@ -79,7 +79,9 @@ export function calculatePresetWakeTime(
   if (preset.kind === 'relative') {
     const hours = preset.relative?.hours ?? 0;
     const days = preset.relative?.days ?? 0;
-    return nowMs + hours * 60 * 60 * 1000 + days * 24 * 60 * 60 * 1000;
+    // Repeat and retry compare delays in whole milliseconds.
+    const delayMs = Math.round(hours * 3_600_000 + days * 86_400_000);
+    return nowMs + delayMs;
   }
 
   // rule-based

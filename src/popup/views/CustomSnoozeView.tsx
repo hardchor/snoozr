@@ -41,7 +41,7 @@ export default function CustomSnoozeView() {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          snooze(wake);
+          snooze({ wakeTime: wake });
         }}
       >
         <OneTimeSnoozeFields

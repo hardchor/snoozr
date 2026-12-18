@@ -10,19 +10,23 @@ import {
 import { Brand, ThemeButton } from '../components/Brand';
 import EditTabMetaModal from '../components/EditTabMetaModal';
 import Favicon from '../components/Favicon';
-import { RecurrencePattern } from '../types';
+import { SnoozeCommand, SnoozeSource } from '../types';
 import { formatTimeInputHM } from '../utils/datetime';
 import { shortDate, siteName } from '../utils/display';
-import changeSnooze from '../utils/snoozes';
+import { repeatTime } from '../utils/repeat';
+import changeSnooze, { isSnoozableUrl } from '../utils/snoozes';
 import { useSchedule } from '../utils/useSchedule';
 import useSettings from '../utils/useSettings';
 import useSnoozePresets from '../utils/useSnoozePresets';
-import { PopupContext, usePopupDraft } from './draft';
+import { PopupContext, SnoozePlan, usePopupDraft } from './draft';
 import Router from './router';
+import SelectionDialog from './SelectionDialog';
 
 export default function Popup() {
   const {
     activeTab: tab,
+    selected,
+    returned,
     loading: tabLoading,
     details,
     setDetails,
@@ -46,14 +50,12 @@ export default function Popup() {
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [pending, setPending] = useState<SnoozePlan>();
 
-  const snooze = useCallback(
-    async (wakeTime: number, recurrencePattern?: RecurrencePattern) => {
+  const submit = useCallback(
+    async (command: SnoozeCommand) => {
       if (busy || tab?.id === undefined || !tab.url) return;
-      if (!Number.isFinite(wakeTime) || wakeTime <= Date.now()) {
-        setError('Choose a time in the future.');
-        return;
-      }
+      setPending(undefined);
       setBusy(true);
       setError('');
       try {
@@ -63,19 +65,7 @@ export default function Popup() {
           setBusy(false);
           return;
         }
-        await changeSnooze({
-          type: 'create',
-          source: tab.id,
-          tab: {
-            url: tab.url,
-            favicon: tab.favIconUrl,
-            title: details.title.trim() || tab.title,
-            note: details.note.trim().slice(0, 300) || undefined,
-            createdAt: Date.now(),
-            wakeTime,
-            ...(recurrencePattern && { isRecurring: true, recurrencePattern }),
-          },
-        });
+        await changeSnooze(command);
         window.close();
       } catch (reason) {
         setError(
@@ -86,12 +76,86 @@ export default function Popup() {
         setBusy(false);
       }
     },
-    [busy, details, tab]
+    [busy, tab]
   );
-  const context = useMemo(
-    () => ({ settings, presets, busy: busy || editing, snooze }),
-    [settings, presets, busy, editing, snooze]
+  const snooze = useCallback(
+    (plan: SnoozePlan, confirmed?: chrome.tabs.Tab[]) => {
+      if (busy || tab?.id === undefined || !tab.url) return;
+      setError('');
+      const createdAt = Date.now();
+      const wakeTime = repeatTime(plan, createdAt);
+      if (!wakeTime) {
+        setPending(undefined);
+        setError('Choose a time in the future.');
+        return;
+      }
+      if (!confirmed && selected && selected.length > 1) {
+        setPending(plan);
+        return;
+      }
+      const { recurrencePattern } = plan;
+      const delayMs = 'delayMs' in plan ? plan.delayMs : undefined;
+      const pages = confirmed ?? [tab];
+      const entries: SnoozeSource[] = pages.flatMap((page) => {
+        if (page.id === undefined || !isSnoozableUrl(page.url)) return [];
+        const draft =
+          !plan.repeatLast && page.id === tab.id ? details : undefined;
+        return [
+          {
+            source: page.id,
+            tab: {
+              url: page.url,
+              favicon: page.favIconUrl,
+              title: draft?.title.trim() || page.title,
+              note: draft?.note.trim().slice(0, 300) || undefined,
+              createdAt,
+              wakeTime,
+              ...(recurrencePattern && {
+                isRecurring: true,
+                recurrencePattern,
+              }),
+            },
+          },
+        ];
+      });
+      if (entries.length !== pages.length) {
+        setPending(undefined);
+        setError('This page cannot be snoozed.');
+        return;
+      }
+      submit(
+        entries.length > 1
+          ? { type: 'batch', entries, delayMs }
+          : { type: 'create', ...entries[0], delayMs }
+      );
+    },
+    [busy, details, submit, selected, tab]
   );
+  const context = useMemo(() => {
+    const source = tab?.id;
+    const postpone =
+      source !== undefined && returned
+        ? () => submit({ type: 'postpone', source, id: returned.id })
+        : undefined;
+    return {
+      settings,
+      presets,
+      busy: busy || editing || !!pending,
+      snooze,
+      postpone,
+      returned,
+    };
+  }, [
+    settings,
+    presets,
+    busy,
+    editing,
+    pending,
+    snooze,
+    submit,
+    returned,
+    tab,
+  ]);
   const title =
     details.title.trim() || tab?.title || tab?.url || 'Untitled tab';
   const loading = tabLoading || settingsLoading || presetsLoading;
@@ -141,8 +205,22 @@ export default function Popup() {
                 </span>
               </span>
             </span>
+            {selected && selected.length > 1 && (
+              <span className='count'>{selected.length} selected</span>
+            )}
             <Pencil size={15} className='muted' />
           </button>
+          {pending && selected && (
+            <SelectionDialog
+              tabs={selected}
+              currentId={tab.id}
+              currentTitle={title}
+              edited={Boolean(details.title || details.note)}
+              plan={pending}
+              onDismiss={() => setPending(undefined)}
+              onSave={(pages) => snooze(pending, pages)}
+            />
+          )}
           {editing && (
             <EditTabMetaModal
               details={{ ...details, title }}

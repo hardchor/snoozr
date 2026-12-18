@@ -1,9 +1,11 @@
 import React, { useRef, useState } from 'react';
-import { Check, Moon, Sunrise } from 'lucide-react';
+import { ArrowUpRight, Check, Moon, Sunrise } from 'lucide-react';
 
 import TimeField from '../components/TimeField';
 import { dayNames } from '../utils/display';
 import { SnoozrSettings } from '../utils/settings';
+
+const shortcutsUrl = 'chrome://extensions/shortcuts';
 
 interface Props {
   settings: SnoozrSettings;
@@ -17,6 +19,7 @@ export default function SnoozrSettingsCard({
   handleSettingsChange,
 }: Props) {
   const [status, setStatus] = useState<'saved' | 'saving' | 'error'>();
+  const [shortcutError, setShortcutError] = useState(false);
   const outstanding = useRef(0);
   async function change(update: Partial<SnoozrSettings>) {
     if (!outstanding.current) setStatus('saving');
@@ -117,6 +120,34 @@ export default function SnoozrSettingsCard({
               </select>
             </label>
           ))}
+        </div>
+      </div>
+      <div className='setting-item'>
+        <div>
+          <h2>Keyboard shortcuts</h2>
+          <p>Choose shortcuts to open Snoozr and repeat your last snooze.</p>
+        </div>
+        <div>
+          <button
+            type='button'
+            className='btn'
+            onClick={async () => {
+              setShortcutError(false);
+              try {
+                await chrome.tabs.create({ url: shortcutsUrl });
+              } catch {
+                setShortcutError(true);
+              }
+            }}
+          >
+            Configure shortcuts
+            <ArrowUpRight size={16} aria-hidden='true' />
+          </button>
+          {shortcutError && (
+            <p role='alert'>
+              Open <code>{shortcutsUrl}</code> in a new tab.
+            </p>
+          )}
         </div>
       </div>
     </section>

@@ -1,31 +1,51 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
-import type { RecurrencePattern } from '../types';
+import type { RecurrencePattern, ReopenedTab, RepeatChoice } from '../types';
 import type { SnoozePreset } from '../utils/presets';
 import type { SnoozrSettings } from '../utils/settings';
 
+import { getReturn } from '../utils/returns';
 import { getCurrentTab } from '../utils/tabs';
 
-export function usePopupDraft() {
-  const [activeTab, setActiveTab] = useState<chrome.tabs.Tab | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [details, setDetails] = useState({ title: '', note: '' });
-  const source = useRef<ReturnType<typeof getCurrentTab> | null>(null);
-  useEffect(() => {
-    // Reading the context-menu tab consumes its ID. Reuse the lookup in StrictMode.
-    source.current ??= getCurrentTab();
-    source.current.then((tab) => {
-      setActiveTab(tab);
-      setLoading(false);
-    });
-  }, []);
-  return { activeTab, loading, details, setDetails };
+async function getSource() {
+  const activeTab = await getCurrentTab();
+  const [returned, highlighted] = await Promise.all([
+    activeTab ? getReturn(activeTab).catch(() => undefined) : undefined,
+    activeTab?.highlighted
+      ? chrome.tabs
+          .query({ highlighted: true, windowId: activeTab.windowId })
+          .catch(() => [])
+      : [],
+  ]);
+  const selected = highlighted.some((tab) => tab.id === activeTab?.id)
+    ? highlighted
+    : [];
+  return { activeTab, selected, returned };
 }
+
+export function usePopupDraft() {
+  const [tabs, setTabs] = useState<Awaited<ReturnType<typeof getSource>>>();
+  const [details, setDetails] = useState({ title: '', note: '' });
+  const source = useRef<ReturnType<typeof getSource> | null>(null);
+  useEffect(() => {
+    // Reuse the initial selection in StrictMode.
+    source.current ??= getSource();
+    source.current.then(setTabs);
+  }, []);
+  return { ...tabs, loading: !tabs, details, setDetails };
+}
+
+export type SnoozePlan = RepeatChoice & {
+  recurrencePattern?: RecurrencePattern;
+  repeatLast?: boolean;
+};
 
 interface PopupState {
   settings: SnoozrSettings;
   presets: SnoozePreset[];
   busy: boolean;
-  snooze: (when: number, repeat?: RecurrencePattern) => Promise<void>;
+  postpone?: () => void;
+  returned?: ReopenedTab;
+  snooze: (plan: SnoozePlan) => void;
 }
 
 export const PopupContext = createContext<PopupState | null>(null);

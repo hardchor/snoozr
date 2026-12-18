@@ -1,7 +1,7 @@
-import type { SnoozedTab } from '../types';
-
+import { HISTORY_LIMIT, ReopenedTab, SnoozedTab } from '../types';
 import { logger } from '../utils/logger';
 import { calculateNextWakeTime } from '../utils/recurrence';
+import { returnKey } from '../utils/returns';
 
 export function allocate(ids: Set<number>) {
   let id = Date.now() * 1000 + Math.floor(Math.random() * 1000);
@@ -16,6 +16,31 @@ export async function schedule(tab: SnoozedTab) {
     await chrome.alarms.create(`snoozed-tab-${tab.id}`, { when: tab.wakeTime });
   } catch (error) {
     logger.error('Could not schedule wake', { error });
+  }
+}
+
+// Session context belongs to a live tab. Persistent history is a separate opt-in.
+// Failure of either must never make the worker open the page again.
+async function recordReturn(source: number, entry: ReopenedTab) {
+  let item = entry;
+  try {
+    const { historyEnabled, reopenedTabs = [] } =
+      await chrome.storage.local.get(['historyEnabled', 'reopenedTabs']);
+    if (historyEnabled === true) {
+      // A backup may contain an ID that already appears in history.
+      const ids = new Set<number>(reopenedTabs.map((t: ReopenedTab) => t.id));
+      if (ids.has(entry.id)) item = { ...entry, id: allocate(ids) };
+      await chrome.storage.local.set({
+        reopenedTabs: [item, ...reopenedTabs].slice(0, HISTORY_LIMIT),
+      });
+    }
+  } catch {
+    logger.warn('Could not add this tab to history');
+  }
+  try {
+    await chrome.storage.session.set({ [returnKey(source)]: item });
+  } catch {
+    logger.warn('Could not offer Not now for this tab');
   }
 }
 
@@ -58,16 +83,22 @@ export async function wake(
 
   if (nextTab) await schedule(nextTab);
   let opened = false;
+  let source: number | undefined;
   try {
     if (!tab.url) throw new Error('Missing URL');
-    await chrome.tabs.create(
+    const page = await chrome.tabs.create(
       active === undefined ? { url: tab.url } : { url: tab.url, active }
     );
     opened = true;
+    source = page?.id;
   } catch (error) {
     logger.error('Could not open snooze', { error });
   }
   if (!opened) remaining.push({ ...occurrence, wakeStatus: 'failed' });
   await chrome.storage.local.set({ snoozedTabs: remaining });
+  if (opened && source !== undefined && tab.url) {
+    const { id, url, title, note } = tab;
+    await recordReturn(source, { id, url, title, note, openedAt: Date.now() });
+  }
   return { tabs: remaining, opened };
 }

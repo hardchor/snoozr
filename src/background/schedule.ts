@@ -1,0 +1,190 @@
+import type {
+  ReopenedTab,
+  RepeatChoice,
+  SnoozedTab,
+  SnoozeSource,
+} from '../types';
+
+import { isSnoozableUrl } from '../utils/snoozes';
+import { allocate } from './wake';
+
+export async function save(
+  tabs: SnoozedTab[],
+  changes: SnoozedTab[],
+  previous: SnoozedTab[],
+  metadata: {
+    lastSnooze?: RepeatChoice | null;
+    reopenedTabs?: ReopenedTab[];
+  } = {}
+) {
+  const attempted: SnoozedTab[] = [];
+  try {
+    // Schedule before committing. Alarm callbacks run behind this command.
+    await changes.reduce(async (pending, tab) => {
+      await pending;
+      if (tab.wakeStatus) return;
+      attempted.push(tab);
+      await chrome.alarms.create(`snoozed-tab-${tab.id}`, {
+        when: tab.wakeTime,
+      });
+    }, Promise.resolve());
+    await chrome.storage.local.set({ snoozedTabs: tabs, ...metadata });
+  } catch (error) {
+    await Promise.allSettled(
+      attempted.map(async (tab) => {
+        const old = previous.find((t) => t.id === tab.id);
+        const name = `snoozed-tab-${tab.id}`;
+        if (old) await chrome.alarms.create(name, { when: old.wakeTime });
+        else await chrome.alarms.clear(name);
+      })
+    );
+    throw error;
+  }
+}
+
+async function checkPage(source: number, url?: string) {
+  const page = await chrome.tabs.get(source);
+  if (
+    !isSnoozableUrl(url) ||
+    page.url !== url ||
+    (page.pendingUrl && page.pendingUrl !== url)
+  )
+    throw new Error('This page changed. Open Snoozr again to choose a time.');
+  return page;
+}
+
+export function requireFuture(wakeTime: number) {
+  if (
+    !Number.isFinite(wakeTime) ||
+    wakeTime <= Date.now() ||
+    Number.isNaN(new Date(wakeTime).getTime())
+  )
+    throw new Error('Choose a valid future time.');
+}
+
+async function closeSaved(entries: SnoozeSource[]) {
+  const results = await Promise.allSettled(
+    entries.map(async ({ source, tab }) => {
+      await checkPage(source, tab.url);
+      await chrome.tabs.remove(source);
+    })
+  );
+  const failed = results.filter(
+    (result) => result.status === 'rejected'
+  ).length;
+  if (!failed) return;
+  try {
+    await chrome.notifications.create({
+      type: 'basic',
+      title: 'Snoozr',
+      iconUrl: 'icons/icon128.png',
+      message:
+        entries.length === 1
+          ? 'Reminder saved. The original tab is still open. You can close it yourself.'
+          : `${entries.length} reminders saved. ${failed} ${failed === 1 ? 'tab is' : 'tabs are'} still open.`,
+    });
+  } catch {
+    /* Notification delivery must never undo a saved snooze. */
+  }
+}
+
+function sameChoice(
+  saved: SnoozedTab,
+  tab: SnoozeSource['tab'],
+  delayMs?: number
+) {
+  const prior = saved.recurrencePattern;
+  const next = tab.recurrencePattern;
+  // A relative preset gets a new wake time on every click.
+  return (
+    (saved.wakeTime === tab.wakeTime ||
+      saved.wakeTime - saved.createdAt === delayMs) &&
+    saved.title === tab.title &&
+    saved.note === tab.note &&
+    Boolean(saved.isRecurring) === Boolean(tab.isRecurring) &&
+    prior?.type === next?.type &&
+    prior?.time === next?.time &&
+    prior?.endDate === next?.endDate &&
+    prior?.dayOfMonth === next?.dayOfMonth &&
+    prior?.daysOfWeek?.join() === next?.daysOfWeek?.join()
+  );
+}
+
+export async function snoozePages(
+  tabs: SnoozedTab[],
+  entries: SnoozeSource[],
+  delayMs?: number,
+  reopenedTabs?: ReopenedTab[]
+) {
+  if (
+    !entries.length ||
+    new Set(entries.map((e) => e.source)).size !== entries.length
+  )
+    throw new Error('Choose the tabs to snooze again.');
+  const first = entries[0].tab;
+  requireFuture(first.wakeTime);
+  const pages = await Promise.all(
+    entries.map(({ source, tab }) => checkPage(source, tab.url))
+  );
+  if (
+    entries.length > 1 &&
+    pages.some(
+      (page, i) =>
+        !page.highlighted ||
+        page.windowId !== pages[0].windowId ||
+        entries[i].tab.wakeTime !== first.wakeTime
+    )
+  )
+    throw new Error(
+      'The selection changed. Open Snoozr again to confirm your tabs.'
+    );
+
+  // A tab may still be open if closing it failed after the last save.
+  // Match its session receipt to a live reminder, never just the URL.
+  const keys = entries.map(({ source }) => `closing:${source}`);
+  const previous = await chrome.storage.session.get(keys);
+  const now = Date.now();
+  const byId = new Map(tabs.map((t) => [t.id, t]));
+  const ids = new Set(byId.keys());
+  const receipts: Record<string, number> = {};
+  const added: SnoozedTab[] = [];
+  entries.forEach(({ tab }, i) => {
+    const key = keys[i];
+    const saved = byId.get(previous[key]);
+    if (
+      saved &&
+      saved.url === tab.url &&
+      !saved.wakeStatus &&
+      saved.wakeTime > now
+    ) {
+      if (!sameChoice(saved, tab, delayMs))
+        throw new Error(
+          'A tab is already snoozed with different details. Edit it in Snoozed tabs.'
+        );
+      return;
+    }
+    const id = allocate(ids);
+    receipts[key] = id;
+    added.push({ ...tab, id });
+  });
+  if (added.length) {
+    let lastSnooze: RepeatChoice | null = { wakeTime: first.wakeTime };
+    if (first.isRecurring) lastSnooze = null;
+    else if (delayMs) lastSnooze = { delayMs };
+    try {
+      // A staged receipt counts only if the matching save also commits.
+      await chrome.storage.session.set(receipts);
+      await save([...tabs, ...added], added, tabs, {
+        lastSnooze,
+        ...(reopenedTabs && { reopenedTabs }),
+      });
+    } catch {
+      throw new Error(
+        entries.length === 1
+          ? 'Could not snooze this tab. It’s still open. Try again.'
+          : 'Could not snooze these tabs. They’re still open. Try again.'
+      );
+    }
+  }
+  await closeSaved(entries);
+}

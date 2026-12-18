@@ -14,6 +14,7 @@ import SnoozePresetsCard from '../SnoozePresetsCard';
 import SnoozrSettingsCard from '../SnoozrSettingsCard';
 
 const host = document.createElement('div');
+const create = vi.fn();
 let root: ReturnType<typeof createRoot>;
 let saved: SnoozrSettings;
 const writes: Array<(fail?: boolean) => void> = [];
@@ -35,6 +36,7 @@ beforeEach(async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('chrome', {
     runtime,
+    tabs: { create: create.mockReset() },
     storage: {
       sync: {
         get: (_: unknown, cb: (v: object) => void) => cb({ settings: saved }),
@@ -160,4 +162,20 @@ it('prevents a second preset change until the first list has been saved', async 
   await act(async () => complete());
   await act(async () => edit.click());
   expect(host.querySelector('dialog h2')?.textContent).toBe('Edit preset');
+});
+
+it('opens Chrome shortcut settings from the manager and gives a fallback if blocked', async () => {
+  create.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('blocked'));
+  const button = () =>
+    Array.from(host.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Configure shortcuts')
+    )!;
+  await act(async () => button().click());
+  expect(create).toHaveBeenCalledExactlyOnceWith({
+    url: 'chrome://extensions/shortcuts',
+  });
+  await act(async () => button().click());
+  expect(host.querySelector('[role=alert]')?.textContent).toContain(
+    'chrome://extensions/shortcuts'
+  );
 });
