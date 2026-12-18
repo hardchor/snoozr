@@ -41,7 +41,7 @@ Change these defaults in **Settings → Configure shortcuts**.
 
 To snooze several tabs, select them in the tab strip, open Snoozr and choose a time. Check the list and return time, then confirm the selection or choose **This tab only**. Title and note edits apply only to the current tab.
 
-If scheduling fails, the tabs stay open. If a reminder was saved but the original tab stayed open, you can close it yourself. Retrying on that tab keeps the saved reminder.
+If scheduling fails, the tabs stay open. If a reminder was saved but the original tab stayed open, you can close it yourself. Retry the same choice to close the tab without adding a reminder. To change the time or details, edit the reminder in **Snoozed tabs**.
 
 ## When a page comes back
 

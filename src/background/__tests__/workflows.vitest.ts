@@ -391,3 +391,45 @@ it('prevents a second Not now if History cannot clear the original tab action', 
   ).rejects.toThrow();
   expect(alarms.size).toBe(1);
 });
+
+it.each(['deadline', 'note', 'series'])(
+  'keeps the tab open when a retry changes the %s',
+  async (change) => {
+    const { local, api, alarms, pages } = ctx;
+    api.tabs.remove.mockRejectedValueOnce(Error('busy'));
+    await apply(command);
+    const saved = structuredClone(local.snoozedTabs);
+    const edited: Omit<SnoozedTab, 'id'> = { ...tab };
+    if (change === 'deadline') edited.wakeTime = now + 2 * hour;
+    if (change === 'note') edited.note = 'Check the train platform';
+    if (change === 'series') {
+      edited.isRecurring = true;
+      edited.recurrencePattern = { type: 'daily', time: '11:00' };
+    }
+    await expect(
+      apply({ type: 'create', source: 7, tab: edited })
+    ).rejects.toThrow(/already snoozed/i);
+    expect(pages.has(7)).toBe(true);
+    expect(local.snoozedTabs).toEqual(saved);
+    expect([...alarms.values()]).toEqual([now + hour]);
+  }
+);
+
+it('leaves the whole selection open when a saved tab conflicts with the new time', async () => {
+  const { local, api, alarms, pages } = ctx;
+  api.tabs.remove.mockRejectedValueOnce(Error('busy'));
+  await apply(command);
+  const saved = structuredClone(local.snoozedTabs);
+  const entries = batch.entries
+    .map(({ source, tab: entry }) => ({
+      source,
+      tab: { ...entry, wakeTime: now + 2 * hour },
+    }))
+    .reverse();
+  await expect(apply({ ...batch, entries, delayMs: 2 * hour })).rejects.toThrow(
+    /already snoozed/i
+  );
+  expect([...pages.keys()]).toEqual([7, 8]);
+  expect(local.snoozedTabs).toEqual(saved);
+  expect([...alarms.values()]).toEqual([now + hour]);
+});

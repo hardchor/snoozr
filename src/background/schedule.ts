@@ -88,6 +88,28 @@ async function closeSaved(entries: SnoozeSource[]) {
   }
 }
 
+function sameChoice(
+  saved: SnoozedTab,
+  tab: SnoozeSource['tab'],
+  delayMs?: number
+) {
+  const prior = saved.recurrencePattern;
+  const next = tab.recurrencePattern;
+  // A relative preset gets a new wake time on every click.
+  return (
+    (saved.wakeTime === tab.wakeTime ||
+      saved.wakeTime - saved.createdAt === delayMs) &&
+    saved.title === tab.title &&
+    saved.note === tab.note &&
+    Boolean(saved.isRecurring) === Boolean(tab.isRecurring) &&
+    prior?.type === next?.type &&
+    prior?.time === next?.time &&
+    prior?.endDate === next?.endDate &&
+    prior?.dayOfMonth === next?.dayOfMonth &&
+    prior?.daysOfWeek?.join() === next?.daysOfWeek?.join()
+  );
+}
+
 export async function snoozePages(
   tabs: SnoozedTab[],
   entries: SnoozeSource[],
@@ -122,21 +144,25 @@ export async function snoozePages(
   const keys = entries.map(({ source }) => `closing:${source}`);
   const previous = await chrome.storage.session.get(keys);
   const now = Date.now();
-  const ids = new Set(tabs.map((t) => t.id));
+  const byId = new Map(tabs.map((t) => [t.id, t]));
+  const ids = new Set(byId.keys());
   const receipts: Record<string, number> = {};
   const added: SnoozedTab[] = [];
   entries.forEach(({ tab }, i) => {
     const key = keys[i];
+    const saved = byId.get(previous[key]);
     if (
-      tabs.some(
-        (t) =>
-          t.id === previous[key] &&
-          t.url === tab.url &&
-          !t.wakeStatus &&
-          t.wakeTime > now
-      )
-    )
+      saved &&
+      saved.url === tab.url &&
+      !saved.wakeStatus &&
+      saved.wakeTime > now
+    ) {
+      if (!sameChoice(saved, tab, delayMs))
+        throw new Error(
+          'A tab is already snoozed with different details. Edit it in Snoozed tabs.'
+        );
       return;
+    }
     const id = allocate(ids);
     receipts[key] = id;
     added.push({ ...tab, id });
