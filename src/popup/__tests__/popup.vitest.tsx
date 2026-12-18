@@ -111,6 +111,12 @@ beforeEach(async () => {
                 titleTemplate: 'Quick break',
                 relative: { hours: 0.01 },
               },
+              {
+                id: 'fractional',
+                kind: 'relative',
+                titleTemplate: 'Tea break',
+                relative: { hours: 0.12 },
+              },
             ],
           }),
       },
@@ -215,6 +221,31 @@ it('starts a short delay at click time even after its original preview expired',
   expect(alarm).toHaveBeenCalledWith(`snoozed-tab-${stored[0].id}`, {
     when: Date.now() + 36000,
   });
+});
+
+it('saves a fractional-hour preset as a repeatable millisecond delay', async () => {
+  await click('Tea break');
+  expect(lastSnooze).toEqual({ delayMs: 432_000 });
+  expect(stored[0].wakeTime).toBe(Date.now() + 432_000);
+  expect(alarm).toHaveBeenCalledWith(`snoozed-tab-${stored[0].id}`, {
+    when: stored[0].wakeTime,
+  });
+
+  // A retry with the original close receipt must not schedule a second alarm.
+  vi.setSystemTime(Date.now() + 1_000);
+  await reopenPopup();
+  await click('Tea break');
+  expect(chrome.tabs.remove).toHaveBeenCalledTimes(2);
+  expect(alarm).toHaveBeenCalledTimes(1);
+  expect(stored).toHaveLength(1);
+
+  // Simulate the tab closing and clearing its receipt before the next snooze.
+  session = {};
+  vi.setSystemTime(Date.now() + 60_000);
+  await reopenPopup();
+  await click('Repeat last snooze');
+  expect(stored).toHaveLength(2);
+  expect(stored[1].wakeTime).toBe(Date.now() + 432_000);
 });
 
 it('starts a full delay at keypress and keeps the draft', async () => {
