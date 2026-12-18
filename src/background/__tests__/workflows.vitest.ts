@@ -276,6 +276,7 @@ it('moves a history entry to a one-time reminder only after saving, without movi
   api.storage.local.set.mockRejectedValueOnce(Error('quota'));
   await expect(apply(again)).rejects.toThrow();
   expect(local.reopenedTabs).toHaveLength(1);
+  expect(ctx.session['returned:21']).toEqual(local.reopenedTabs?.[0]);
   expect(local.snoozedTabs).toEqual([next]);
   expect(alarms.size).toBe(1);
   await apply(again);
@@ -348,4 +349,45 @@ it('explains a failed schedule and leaves all tabs ready for retry', async () =>
   expect(local.snoozedTabs).toEqual([]);
   expect(alarms.size).toBe(0);
   expect(pages.size).toBe(2);
+});
+
+it('schedules a fresh reminder if the original close and the later wake both failed', async () => {
+  const { local, api, alarms, pages } = ctx;
+  api.tabs.remove.mockRejectedValueOnce(Error('busy'));
+  await apply(command);
+  const [first] = local.snoozedTabs;
+  vi.advanceTimersByTime(hour);
+  api.tabs.create.mockRejectedValueOnce(Error('could not open'));
+  await expect(apply({ type: 'wake', id: first.id })).rejects.toThrow();
+  expect(pages.has(7)).toBe(true);
+  await apply({
+    ...command,
+    tab: { ...tab, createdAt: now + hour, wakeTime: now + 2 * hour },
+  });
+  expect([...alarms.values()]).toEqual([now + 2 * hour]);
+  expect(local.snoozedTabs).toContainEqual({ ...first, wakeStatus: 'failed' });
+  expect(pages.has(7)).toBe(false);
+});
+
+it('prevents a second Not now if History cannot clear the original tab action', async () => {
+  const { local, api, alarms } = ctx;
+  await apply({ type: 'setHistory', enabled: true });
+  local.snoozedTabs = [{ ...tab, id: 456 }];
+  await apply({ type: 'wake', id: 456 });
+  api.storage.session.remove.mockRejectedValueOnce(
+    Error('session write failed')
+  );
+  const again = {
+    type: 'resnooze' as const,
+    id: 456,
+    wakeTime: now + 2 * hour,
+  };
+  await expect(apply(again)).rejects.toThrow();
+  expect(local.reopenedTabs).toHaveLength(1);
+  expect(alarms.size).toBe(0);
+  await apply(again);
+  await expect(
+    apply({ type: 'postpone', id: 456, source: 21 })
+  ).rejects.toThrow();
+  expect(alarms.size).toBe(1);
 });

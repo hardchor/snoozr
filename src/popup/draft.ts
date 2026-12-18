@@ -27,7 +27,7 @@ export function usePopupDraft() {
   const [details, setDetails] = useState({ title: '', note: '' });
   const source = useRef<ReturnType<typeof getSource> | null>(null);
   useEffect(() => {
-    // Reading the context-menu tab consumes its ID. Reuse the lookup in StrictMode.
+    // Reuse the initial selection in StrictMode.
     source.current ??= getSource();
     source.current.then(setTabs);
   }, []);

@@ -381,3 +381,21 @@ it('keeps the active tab option when another selected page cannot be saved', asy
   expect(stored[0].url).toBe(page.url);
   expect(chrome.tabs.remove).not.toHaveBeenCalledWith(second.id);
 });
+
+it('ignores a stale context-menu target when Snoozr opens on the active page', async () => {
+  vi.stubGlobal('chrome', {
+    ...chrome,
+    storage: {
+      ...chrome.storage,
+      local: {
+        ...chrome.storage.local,
+        get: async () => ({ contextMenuTabId: second.id, snoozedTabs: stored }),
+        remove: vi.fn(),
+      },
+    },
+  });
+  await reopenPopup();
+  await click('In 1 hour');
+  expect(stored.map((t) => t.url)).toEqual([page.url]);
+  expect(chrome.tabs.remove).not.toHaveBeenCalledWith(second.id);
+});

@@ -121,12 +121,22 @@ export async function snoozePages(
   // Match its session receipt to a live reminder, never just the URL.
   const keys = entries.map(({ source }) => `closing:${source}`);
   const previous = await chrome.storage.session.get(keys);
+  const now = Date.now();
   const ids = new Set(tabs.map((t) => t.id));
   const receipts: Record<string, number> = {};
   const added: SnoozedTab[] = [];
   entries.forEach(({ tab }, i) => {
     const key = keys[i];
-    if (tabs.some((t) => t.id === previous[key] && t.url === tab.url)) return;
+    if (
+      tabs.some(
+        (t) =>
+          t.id === previous[key] &&
+          t.url === tab.url &&
+          !t.wakeStatus &&
+          t.wakeTime > now
+      )
+    )
+      return;
     const id = allocate(ids);
     receipts[key] = id;
     added.push({ ...tab, id });

@@ -58,29 +58,12 @@ chrome.runtime.onStartup.addListener(() => {
 
 async function openSnoozrPopup(sourceTabId?: number): Promise<void> {
   // Prefer opening the action popup (Chrome), fall back to a small window (Vivaldi/others)
-  const canOpenActionPopup = Boolean(
-    chrome.action && typeof chrome.action.openPopup === 'function'
-  );
-  if (canOpenActionPopup) {
+  if (typeof chrome.action?.openPopup === 'function') {
     try {
-      // Store the sourceTabId in storage so the popup can retrieve it
-      // (chrome.action.openPopup doesn't support URL parameters)
-      if (sourceTabId !== undefined) {
-        await chrome.storage.local.set({
-          contextMenuTabId: sourceTabId,
-        });
-      }
       await chrome.action.openPopup();
       return;
     } catch {
-      // Some Chromium-based browsers (e.g., Vivaldi) may not support this
-      if (chrome.runtime.lastError) {
-        /* acknowledged */
-      }
-      // Clear the stored tabId if popup opening failed
-      if (sourceTabId !== undefined) {
-        await chrome.storage.local.remove('contextMenuTabId');
-      }
+      // The standalone window below can still target the original page.
     }
   }
 

@@ -86,14 +86,21 @@ export default async function applyCommand(command: SnoozeCommand) {
         session[k].id === returned.id &&
         session[k].openedAt === returned.openedAt
     );
-    await save([...tabs, tab], [tab], tabs, {
-      lastSnooze: { wakeTime },
-      reopenedTabs: reopenedTabs.filter((t) => t.id !== command.id),
-    });
-    if (key)
-      await chrome.storage.session
-        .remove(key)
-        .catch(() => logger.warn('Could not clear the return action'));
+    // Retire Not now before committing. A crash after the save must not
+    // leave another way to schedule the same occurrence.
+    if (key) await chrome.storage.session.remove(key);
+    try {
+      await save([...tabs, tab], [tab], tabs, {
+        lastSnooze: { wakeTime },
+        reopenedTabs: reopenedTabs.filter((t) => t.id !== command.id),
+      });
+    } catch (error) {
+      if (key)
+        await chrome.storage.session
+          .set({ [key]: returned })
+          .catch(() => logger.warn('Could not restore the return action'));
+      throw error;
+    }
     return;
   }
   if (command.type === 'merge' || command.type === 'replace') {
