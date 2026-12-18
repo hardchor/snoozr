@@ -49,7 +49,6 @@
   font-weight: 600;
 }
 .sidebar .count {
-  background: var(--color-base-100);
   font-size: 11px;
 }
 .resources {
@@ -591,6 +590,9 @@ button.when:hover time {
   width: 36px;
   height: 36px;
   color: var(--color-primary);
+}
+.preset-symbol:has(.lucide-sun, .lucide-sunrise) {
+  background: var(--gold-tint);
 }
 .preset-name {
   font-weight: 600;

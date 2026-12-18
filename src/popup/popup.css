@@ -22,13 +22,9 @@
   padding: 12px 14px 12px 18px;
 }
 .popup-heading .brand {
-  gap: 7px;
   margin-right: auto;
-  font-size: 21px;
-}
-.popup-heading .brand svg {
-  width: 29px;
-  height: 29px;
+  width: 124px;
+  height: auto;
 }
 .popup-heading .icon-btn svg {
   width: 17px;
@@ -45,10 +41,10 @@
   padding: 10px 13px 10px 10px;
   text-align: left;
 }
-.current-page:hover {
+.current-page:is(:hover, :focus-visible) {
   background: var(--tint);
 }
-.current-page:hover > svg {
+.current-page:is(:hover, :focus-visible) > svg {
   color: var(--color-primary);
 }
 .current-page .favicon {
@@ -86,9 +82,9 @@
   text-decoration: underline;
 }
 .quick-context {
-  margin: 0 10px 2px;
+  margin: 0 10px;
   border-bottom: 1px solid var(--line);
-  padding-block: 3px 4px;
+  padding-block: 2px 3px;
 }
 .quick-context .quick-action {
   height: 37px;
@@ -123,13 +119,12 @@
 .quick-action svg {
   transition: transform 0.18s;
 }
-.quick-action:hover,
 .quick-action:focus-visible {
+  outline-offset: -2px;
+}
+.quick-action:is(:hover, :focus-visible) {
   background: var(--tint);
   color: var(--color-primary);
-}
-.quick-action:hover svg {
-  transform: scale(1.09) rotate(-8deg);
 }
 .quick-time {
   color: var(--muted);
@@ -137,7 +132,7 @@
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
-.quick-action:hover .quick-time {
+.quick-action:is(:hover, :focus-visible) .quick-time {
   color: inherit;
 }
 .quick-action kbd {
@@ -152,6 +147,11 @@
   font:
     500 11px Inter,
     sans-serif;
+}
+.quick-action:is(:hover, :focus-visible) kbd {
+  border-color: transparent;
+  background: var(--color-primary);
+  color: var(--color-primary-content);
 }
 .more-times {
   display: grid;
@@ -172,7 +172,7 @@
   color: var(--muted);
   font-weight: 550;
 }
-.manager-link:hover {
+.manager-link:is(:hover, :focus-visible) {
   color: var(--color-primary);
 }
 .next-summary {
@@ -196,8 +196,13 @@
 .manager-link svg:last-child {
   transition: transform 0.15s;
 }
-.manager-link:hover svg:last-child {
-  transform: translate(1px, -1px);
+@media (prefers-reduced-motion: no-preference) {
+  .quick-action:is(:hover, :focus-visible) svg {
+    transform: scale(1.09) rotate(-8deg);
+  }
+  .manager-link:is(:hover, :focus-visible) svg:last-child {
+    transform: translate(1px, -1px);
+  }
 }
 .schedule-view {
   animation: appear 0.16s ease-out;
