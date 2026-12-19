@@ -34,7 +34,7 @@ Choose **Recurring → Hourly** and pick an interval of 1–24 hours. Without a 
 
 Turn on **Active hours** to start at a fixed local time each day. For example, every four hours from 09:00 through 17:00 brings the tab back at 09:00, 13:00 and 17:00. **Weekdays only** follows your week and weekend settings.
 
-If Chrome misses several returns, Snoozr opens the page once in the background and keeps the original schedule. Outside your chosen days or hours, it waits for the next scheduled time.
+If Chrome misses one or more returns, Snoozr opens the page once in the background, even outside your chosen days or hours. For example, on a Monday–Friday schedule, a missed Friday reminder opens when you start Chrome on Saturday. The next reminder stays on Monday. Snoozr stops after the end date.
 
 ## Reuse a time
 

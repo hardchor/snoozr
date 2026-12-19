@@ -38,7 +38,7 @@ export function hourlyError({
   return undefined;
 }
 
-function pastEnd(date: Date, endDate?: number) {
+export function pastEnd(date: Date, endDate?: number) {
   return (
     endDate !== undefined &&
     Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) > endDate
@@ -51,14 +51,13 @@ function hourlyDays(pattern: HourlyPattern, settings: SnoozrSettings) {
     : undefined;
 }
 
-export function allowsHourlyReturn(
+export function inHourlyWindow(
   pattern: HourlyPattern,
   now: Date,
   settings: SnoozrSettings
 ) {
   const days = hourlyDays(pattern, settings);
-  if (pastEnd(now, pattern.endDate) || (days && !days.includes(now.getDay())))
-    return false;
+  if (days && !days.includes(now.getDay())) return false;
   const hours = pattern.activeHours;
   const time = formatTimeInputHM(now);
   return !hours || (hours.start <= time && time <= hours.end);

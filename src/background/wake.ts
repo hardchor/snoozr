@@ -1,6 +1,10 @@
 import { HISTORY_LIMIT, ReopenedTab, SnoozedTab } from '../types';
 import { logger } from '../utils/logger';
-import { allowsHourlyReturn, calculateNextWakeTime } from '../utils/recurrence';
+import {
+  calculateNextWakeTime,
+  inHourlyWindow,
+  pastEnd,
+} from '../utils/recurrence';
 import { returnKey } from '../utils/returns';
 import { SnoozrSettings } from '../utils/settings';
 
@@ -55,15 +59,16 @@ export async function wake(
   const remaining = tabs.filter((t) => t.id !== tab.id);
   let nextTab: SnoozedTab | undefined;
   let skipped = false;
+  let active = automatic?.active;
   const occurrence = { ...tab };
   if (tab.isRecurring && tab.recurrencePattern) {
     const now = new Date();
-    if (automatic && tab.recurrencePattern.type === 'hourly')
-      skipped = !allowsHourlyReturn(
-        tab.recurrencePattern,
-        now,
-        automatic.settings
-      );
+    if (automatic && tab.recurrencePattern.type === 'hourly') {
+      skipped = pastEnd(now, tab.recurrencePattern.endDate);
+      // Even a slightly late alarm can cross the end of a workday.
+      if (!inHourlyWindow(tab.recurrencePattern, now, automatic.settings))
+        active = false;
+    }
     const next = await calculateNextWakeTime(
       tab.recurrencePattern,
       new Date(Math.max(now.getTime(), tab.wakeTime)),
@@ -98,7 +103,7 @@ export async function wake(
   try {
     if (!tab.url) throw new Error('Missing URL');
     const page = await chrome.tabs.create(
-      automatic ? { url: tab.url, active: automatic.active } : { url: tab.url }
+      active === undefined ? { url: tab.url } : { url: tab.url, active }
     );
     opened = true;
     source = page?.id;
