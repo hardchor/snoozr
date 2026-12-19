@@ -433,3 +433,58 @@ it('leaves the whole selection open when a saved tab conflicts with the new time
   expect(local.snoozedTabs).toEqual(saved);
   expect([...alarms.values()]).toEqual([now + hour]);
 });
+
+it('does not close a retry with a different hourly rule but the same next time', async () => {
+  const { local, api, alarms, pages } = ctx;
+  const pattern = {
+    type: 'hourly' as const,
+    intervalHours: 4,
+    activeHours: { start: '11:00', end: '17:00' },
+  };
+  const entry = { ...tab, isRecurring: true, recurrencePattern: pattern };
+  const create = { type: 'create' as const, source: 7, tab: entry };
+  api.tabs.remove.mockRejectedValueOnce(Error('busy'));
+  await apply(create);
+  const original = structuredClone(local.snoozedTabs);
+  await Promise.all(
+    [
+      { intervalHours: 2 },
+      { weekdaysOnly: true },
+      { activeHours: { start: '11:00', end: '19:00' } },
+    ].map(async (fields) => {
+      await expect(
+        apply({
+          ...create,
+          tab: { ...entry, recurrencePattern: { ...pattern, ...fields } },
+        })
+      ).rejects.toThrow(/already snoozed/);
+    })
+  );
+  expect(pages.has(7)).toBe(true);
+  await apply(create);
+  expect(pages.has(7)).toBe(false);
+  expect(local.snoozedTabs).toEqual(original);
+  expect([...alarms.values()]).toEqual([tab.wakeTime]);
+});
+
+it('rejects invalid hourly creates and edits before changing tabs or alarms', async () => {
+  const { local, pages, alarms } = ctx;
+  const recurrencePattern = { type: 'hourly' as const, intervalHours: 0 };
+  const entry = { ...tab, isRecurring: true, recurrencePattern };
+  await expect(
+    apply({ type: 'create', source: 7, tab: entry })
+  ).rejects.toThrow(/hour/i);
+  expect(pages.has(7)).toBe(true);
+  expect(alarms.size).toBe(0);
+  const original = {
+    ...entry,
+    id: 12,
+    recurrencePattern: { ...recurrencePattern, intervalHours: 1 },
+  };
+  await apply({ type: 'merge', tabs: [original] });
+  await expect(
+    apply({ type: 'edit', id: 12, wakeTime: now + 2 * hour, recurrencePattern })
+  ).rejects.toThrow(/hour/i);
+  expect(local.snoozedTabs).toEqual([original]);
+  expect([...alarms.values()]).toEqual([tab.wakeTime]);
+});

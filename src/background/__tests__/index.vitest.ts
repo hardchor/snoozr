@@ -131,6 +131,13 @@ describe('Background Script', () => {
   });
 
   describe('manager and popup', () => {
+    const weekdaySettings = {
+      startOfDay: '09:00',
+      endOfDay: '18:00',
+      startOfWeek: 1,
+      startOfWeekend: 6,
+      openInBg: false,
+    };
     const a = { id: 42, url: 'https://a.example', createdAt: 1, wakeTime: 2 };
     const b = {
       url: 'https://b.example',
@@ -148,8 +155,9 @@ describe('Background Script', () => {
         stored = structuredClone(data.snoozedTabs);
       });
       vi.mocked(getSnoozrSettings).mockResolvedValue({
+        ...weekdaySettings,
         openInBg: true,
-      } as SnoozrSettings);
+      });
     });
     it('forgets only this tab’s session data when it closes', async () => {
       await registerRemoved.mock.calls[0][0](43);
@@ -192,6 +200,151 @@ describe('Background Script', () => {
       await send({ type: 'wake', id: 42 });
       expect(mockTabsCreate).toHaveBeenCalledWith({ url: a.url });
       expect(stored).toEqual([added, { ...a, id: expect.any(Number) }]);
+    });
+    it('catches up one hourly return after several missed slots and keeps the original minutes', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        vi.setSystemTime(new Date(2026, 11, 15, 10, 5));
+        const recurrencePattern = { type: 'hourly' as const, intervalHours: 4 };
+        stored = [
+          {
+            ...a,
+            isRecurring: true,
+            note: 'Read',
+            recurrencePattern,
+            wakeTime: new Date(2026, 11, 14, 21, 15).getTime(),
+          },
+        ];
+        await startupListenerCallback!();
+        await startupListenerCallback!();
+        expect(mockTabsCreate).toHaveBeenCalledExactlyOnceWith({
+          url: a.url,
+          active: false,
+        });
+        const wakeTime = new Date(2026, 11, 15, 13, 15).getTime();
+        expect(stored).toEqual([
+          expect.objectContaining({
+            wakeTime,
+            recurrencePattern,
+            note: 'Read',
+          }),
+        ]);
+        expect(mockAlarmsCreate).toHaveBeenCalledWith(
+          `snoozed-tab-${stored[0].id}`,
+          { when: wakeTime }
+        );
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+    it.each([
+      ['after hours', new Date(2026, 11, 18, 18)],
+      ['on Saturday', new Date(2026, 11, 19, 10)],
+    ] as const)('catches up once when Chrome starts %s', async (_, time) => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        vi.setSystemTime(time);
+        vi.mocked(getSnoozrSettings).mockResolvedValue(weekdaySettings);
+        const missed: SnoozedTab = {
+          ...a,
+          isRecurring: true,
+          recurrencePattern: {
+            type: 'hourly',
+            intervalHours: 4,
+            activeHours: { start: '09:00', end: '17:00' },
+            weekdaysOnly: true,
+          },
+          wakeTime: new Date(2026, 11, 18, 17).getTime(),
+        };
+        stored = [missed];
+        await startupListenerCallback!();
+        await startupListenerCallback!();
+        expect(mockTabsCreate).toHaveBeenCalledExactlyOnceWith({
+          url: missed.url,
+          active: false,
+        });
+        expect(mockNotificationsCreate).toHaveBeenCalledTimes(1);
+        const monday = new Date(2026, 11, 21, 9).getTime();
+        expect(stored).toEqual([
+          { ...missed, id: expect.any(Number), wakeTime: monday },
+        ]);
+        expect(mockAlarmsCreate).toHaveBeenCalledWith(
+          `snoozed-tab-${stored[0].id}`,
+          { when: monday }
+        );
+        await send({ type: 'wake', id: stored[0].id });
+        expect(mockTabsCreate).toHaveBeenLastCalledWith({ url: a.url });
+        expect(stored[0].wakeTime).toBe(new Date(2026, 11, 21, 13).getTime());
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+    it('catches up in the background if Friday’s alarm wins the startup race just after midnight', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        vi.setSystemTime(new Date(2026, 11, 19, 0, 0, 5));
+        vi.mocked(getSnoozrSettings).mockResolvedValue(weekdaySettings);
+        const wakeTime = new Date(2026, 11, 18, 23, 59, 50).getTime();
+        stored = [
+          {
+            ...a,
+            isRecurring: true,
+            recurrencePattern: {
+              type: 'hourly',
+              intervalHours: 4,
+              weekdaysOnly: true,
+            },
+            wakeTime,
+          },
+        ];
+        alarmListenerCallback!({
+          name: 'snoozed-tab-42',
+          scheduledTime: wakeTime,
+        });
+        await startupListenerCallback!();
+        expect(mockTabsCreate).toHaveBeenCalledExactlyOnceWith({
+          url: a.url,
+          active: false,
+        });
+        expect(stored.map((t) => t.wakeTime)).toEqual([
+          new Date(2026, 11, 21, 3, 59, 50).getTime(),
+        ]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+    it('leaves expired hourly schedules out of a catch-up notification', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        vi.setSystemTime(new Date(2026, 11, 19, 10));
+        stored = [
+          {
+            ...a,
+            isRecurring: true,
+            recurrencePattern: {
+              type: 'hourly',
+              intervalHours: 4,
+              endDate: Date.UTC(2026, 11, 18),
+            },
+            wakeTime: new Date(2026, 11, 18, 17).getTime(),
+          },
+          { ...b, id: 43, title: 'Read this', wakeTime: 2 },
+        ];
+        await startupListenerCallback!();
+        expect(mockTabsCreate).toHaveBeenCalledExactlyOnceWith({
+          url: b.url,
+          active: false,
+        });
+        expect(mockNotificationsCreate).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({
+            message: expect.stringContaining('Read this'),
+          })
+        );
+        expect(stored).toEqual([]);
+        expect(mockAlarmsCreate).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
     });
     it('validates both backup formats and skips malformed records', async () => {
       const { parseBackup } = await import('../../utils/snoozes');
@@ -724,8 +877,8 @@ describe('Background Script', () => {
 
       await startupListenerCallback();
 
-      // Startup fetch + calculateNextWakeTime fetch
-      expect(getSnoozrSettings).toHaveBeenCalledTimes(2);
+      // Check eligibility and reschedule against the same settings snapshot.
+      expect(getSnoozrSettings).toHaveBeenCalledTimes(1);
       expect(mockTabsCreate).toHaveBeenCalledWith(
         expect.objectContaining({ url: recurringTabToWake.url, active: false })
       );

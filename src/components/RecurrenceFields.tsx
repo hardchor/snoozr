@@ -30,20 +30,28 @@ export default function RecurrenceFields({
     settings.startOfWeek,
     settings.startOfWeekend
   );
-  let selected = pattern.daysOfWeek ?? [new Date().getDay()];
+  const hourly = pattern.type === 'hourly';
+  const hours = hourly ? pattern.activeHours : undefined;
+  const calendar = hourly ? undefined : pattern;
+  let selected = calendar?.daysOfWeek ?? [new Date().getDay()];
   if (pattern.type === 'daily') selected = getAllDayIndices();
   if (pattern.type === 'weekdays') selected = weekdays;
   function changeType(type: RecurrencePattern['type']) {
+    if (type === 'hourly') {
+      onChange({ type, intervalHours: 1, endDate: pattern.endDate });
+      return;
+    }
     onChange({
-      ...pattern,
       type,
+      endDate: pattern.endDate,
+      time: calendar?.time ?? settings.startOfDay,
       daysOfWeek:
         type === 'weekly'
-          ? pattern.daysOfWeek ?? [new Date().getDay()]
+          ? calendar?.daysOfWeek ?? [new Date().getDay()]
           : undefined,
       dayOfMonth:
         type === 'monthly'
-          ? pattern.dayOfMonth ?? new Date().getDate()
+          ? calendar?.dayOfMonth ?? new Date().getDate()
           : undefined,
     });
   }
@@ -51,7 +59,7 @@ export default function RecurrenceFields({
     const daysOfWeek = selected.includes(day)
       ? selected.filter((d) => d !== day)
       : [...selected, day].sort();
-    onChange({ ...pattern, type: 'weekly', daysOfWeek });
+    if (calendar) onChange({ ...calendar, type: 'weekly', daysOfWeek });
   }
   const next = result.next && new Date(result.next);
   return (
@@ -66,18 +74,87 @@ export default function RecurrenceFields({
               changeType(e.target.value as RecurrencePattern['type'])
             }
           >
+            <option value='hourly'>Hourly</option>
             <option value='daily'>Every day</option>
             <option value='weekdays'>Weekdays</option>
             <option value='weekly'>Weekly</option>
             <option value='monthly'>Monthly</option>
           </select>
         </label>
-        <TimeField
-          label='Wake time'
-          value={pattern.time}
-          onChange={(time) => onChange({ ...pattern, time })}
-        />
+        {hourly ? (
+          <label className='field'>
+            Every
+            <select
+              className='select'
+              value={pattern.intervalHours}
+              onChange={(e) =>
+                onChange({ ...pattern, intervalHours: Number(e.target.value) })
+              }
+            >
+              {Array.from({ length: 24 }, (_, i) => (
+                <option key={i} value={i + 1}>
+                  {i === 0 ? '1 hour' : `${i + 1} hours`}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <TimeField
+            label='Wake time'
+            value={pattern.time}
+            onChange={(time) => onChange({ ...pattern, time })}
+          />
+        )}
       </div>
+      {hourly && (
+        <div className='grid grid-cols-2 gap-3'>
+          <label className='flex items-center gap-2 font-medium'>
+            <input
+              type='checkbox'
+              className='toggle toggle-sm toggle-primary'
+              checked={!!hours}
+              onChange={(e) =>
+                onChange({
+                  ...pattern,
+                  activeHours: e.target.checked
+                    ? { start: settings.startOfDay, end: settings.endOfDay }
+                    : undefined,
+                })
+              }
+            />
+            Active hours
+          </label>
+          <label className='flex items-center gap-2 font-medium'>
+            <input
+              type='checkbox'
+              className='toggle toggle-sm toggle-primary'
+              checked={!!pattern.weekdaysOnly}
+              onChange={(e) =>
+                onChange({ ...pattern, weekdaysOnly: e.target.checked })
+              }
+            />
+            Weekdays only
+          </label>
+          {hours && (
+            <>
+              <TimeField
+                label='From'
+                value={hours.start}
+                onChange={(start) =>
+                  onChange({ ...pattern, activeHours: { ...hours, start } })
+                }
+              />
+              <TimeField
+                label='Through'
+                value={hours.end}
+                onChange={(end) =>
+                  onChange({ ...pattern, activeHours: { ...hours, end } })
+                }
+              />
+            </>
+          )}
+        </div>
+      )}
       {pattern.type === 'monthly' ? (
         <label className='field'>
           Day of the month
@@ -94,23 +171,25 @@ export default function RecurrenceFields({
           </select>
         </label>
       ) : (
-        <fieldset>
-          <legend className='field-name'>Repeat on</legend>
-          <div className='week-grid'>
-            {orderedWeekdayIndices(settings.startOfWeek).map((d) => (
-              <button
-                type='button'
-                className='choice'
-                key={d}
-                aria-label={dayNames[d]}
-                aria-pressed={selected.includes(d)}
-                onClick={() => toggle(d)}
-              >
-                {dayNames[d].slice(0, 2)}
-              </button>
-            ))}
-          </div>
-        </fieldset>
+        !hourly && (
+          <fieldset>
+            <legend className='field-name'>Repeat on</legend>
+            <div className='week-grid'>
+              {orderedWeekdayIndices(settings.startOfWeek).map((d) => (
+                <button
+                  type='button'
+                  className='choice'
+                  key={d}
+                  aria-label={dayNames[d]}
+                  aria-pressed={selected.includes(d)}
+                  onClick={() => toggle(d)}
+                >
+                  {dayNames[d].slice(0, 2)}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        )
       )}
       <label className='field'>
         End date (optional)

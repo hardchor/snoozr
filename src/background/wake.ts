@@ -1,7 +1,12 @@
 import { HISTORY_LIMIT, ReopenedTab, SnoozedTab } from '../types';
 import { logger } from '../utils/logger';
-import { calculateNextWakeTime } from '../utils/recurrence';
+import {
+  calculateNextWakeTime,
+  inHourlyWindow,
+  pastEnd,
+} from '../utils/recurrence';
 import { returnKey } from '../utils/returns';
+import { SnoozrSettings } from '../utils/settings';
 
 export function allocate(ids: Set<number>) {
   let id = Date.now() * 1000 + Math.floor(Math.random() * 1000);
@@ -49,15 +54,26 @@ async function recordReturn(source: number, entry: ReopenedTab) {
 export async function wake(
   tabs: SnoozedTab[],
   tab: SnoozedTab,
-  active?: boolean
+  automatic?: { active: boolean; settings: SnoozrSettings }
 ) {
   const remaining = tabs.filter((t) => t.id !== tab.id);
   let nextTab: SnoozedTab | undefined;
+  let skipped = false;
+  let active = automatic?.active;
   const occurrence = { ...tab };
   if (tab.isRecurring && tab.recurrencePattern) {
+    const now = new Date();
+    if (automatic && tab.recurrencePattern.type === 'hourly') {
+      skipped = pastEnd(now, tab.recurrencePattern.endDate);
+      // Even a slightly late alarm can cross the end of a workday.
+      if (!inHourlyWindow(tab.recurrencePattern, now, automatic.settings))
+        active = false;
+    }
     const next = await calculateNextWakeTime(
       tab.recurrencePattern,
-      new Date(Math.max(Date.now(), tab.wakeTime + 1))
+      new Date(Math.max(now.getTime(), tab.wakeTime)),
+      automatic?.settings,
+      tab.wakeTime
     );
     if (next) {
       nextTab = {
@@ -70,10 +86,9 @@ export async function wake(
     delete occurrence.isRecurring;
     delete occurrence.recurrencePattern;
   }
-  const pending = [
-    ...remaining,
-    { ...occurrence, wakeStatus: 'uncertain' as const },
-  ];
+  const pending = skipped
+    ? remaining
+    : [...remaining, { ...occurrence, wakeStatus: 'uncertain' as const }];
   await chrome.storage.local.set({ snoozedTabs: pending });
   try {
     await chrome.alarms.clear(`snoozed-tab-${tab.id}`);
@@ -82,6 +97,7 @@ export async function wake(
   }
 
   if (nextTab) await schedule(nextTab);
+  if (skipped) return { tabs: remaining, opened: false, skipped };
   let opened = false;
   let source: number | undefined;
   try {
@@ -100,5 +116,5 @@ export async function wake(
     const { id, url, title, note } = tab;
     await recordReturn(source, { id, url, title, note, openedAt: Date.now() });
   }
-  return { tabs: remaining, opened };
+  return { tabs: remaining, opened, skipped };
 }

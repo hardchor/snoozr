@@ -430,3 +430,89 @@ it('ignores a stale context-menu target when Snoozr opens on the active page', a
   expect(stored.map((t) => t.url)).toEqual([page.url]);
   expect(chrome.tabs.remove).not.toHaveBeenCalledWith(second.id);
 });
+
+async function choose(label: string, value: string) {
+  const select = Array.from(host.querySelectorAll('select')).find(
+    (el) =>
+      el.getAttribute('aria-label') === label ||
+      el.closest('label')?.textContent?.trim().startsWith(label)
+  );
+  if (!select) throw new Error(`Missing select: ${label}`);
+  await act(async () => {
+    select.value = value;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+}
+it('snoozes for four hours at a time and shows the exact first alarm', async () => {
+  await click('Recurring');
+  await choose('Repeat', 'hourly');
+  expect(host.textContent).toContain('Next: Sat, Dec 12 at 09:00');
+  await choose('Every', '4');
+  expect(host.textContent).toContain('Next: Sat, Dec 12 at 12:00');
+  await click('Snooze tab');
+  const wakeTime = new Date(2026, 11, 12, 12).getTime();
+  expect(stored[0]).toMatchObject({
+    wakeTime,
+    isRecurring: true,
+    recurrencePattern: { type: 'hourly', intervalHours: 4 },
+  });
+  expect(alarm).toHaveBeenCalledWith(`snoozed-tab-${stored[0].id}`, {
+    when: wakeTime,
+  });
+  expect(chrome.tabs.remove).toHaveBeenCalledWith(page.id);
+});
+
+it('previews workdays, rejects reversed hours and keeps the selected window for a batch', async () => {
+  selected = [page, second];
+  await reopenPopup();
+  await click('Recurring');
+  await choose('Repeat', 'hourly');
+  await choose('Every', '4');
+  const toggle = async (label: string) => {
+    const field = Array.from(host.querySelectorAll('label')).find((el) =>
+      el.textContent?.includes(label)
+    );
+    const input = field?.querySelector('input');
+    if (!input) throw new Error(`Missing switch: ${label}`);
+    await act(async () => input.click());
+  };
+  await toggle('Weekdays only');
+  await toggle('Active hours');
+  await choose('Through hours', '08');
+  expect(host.textContent).toContain(
+    'Choose an end time after the start time.'
+  );
+  expect(
+    host.querySelector<HTMLButtonElement>('button[type=submit]')!.disabled
+  ).toBe(true);
+  await choose('Through hours', '17');
+  expect(host.textContent).toContain('Next: Mon, Dec 14 at 09:00');
+  await click('Snooze tab');
+  await click('Snooze 2 tabs');
+  expect(stored).toHaveLength(2);
+  stored.forEach((item) =>
+    expect(item).toMatchObject({
+      wakeTime: new Date(2026, 11, 14, 9).getTime(),
+      recurrencePattern: {
+        type: 'hourly',
+        intervalHours: 4,
+        weekdaysOnly: true,
+        activeHours: { start: '09:00', end: '17:00' },
+      },
+    })
+  );
+});
+
+it('starts the first hourly interval at confirmation, not when the popup opened', async () => {
+  selected = [page, second];
+  await reopenPopup();
+  await click('Recurring');
+  await choose('Repeat', 'hourly');
+  await click('Snooze tab');
+  vi.setSystemTime(new Date(2026, 11, 12, 8, 2, 45));
+  await click('Snooze 2 tabs');
+  expect(stored.map((item) => item.wakeTime)).toEqual([
+    new Date(2026, 11, 12, 9, 2, 45).getTime(),
+    new Date(2026, 11, 12, 9, 2, 45).getTime(),
+  ]);
+});

@@ -28,6 +28,14 @@ Click Snoozr in the toolbar or right-click the page and choose **Snooze this tab
 - **Recurring** shows the next wake-up as you choose days and a time. The optional end date includes that day.
 - **Presets** lets you add and reorder shortcuts. Leave the name blank for an automatic label. Change morning, evening and weekend times in **Settings**.
 
+## Bring a tab back every few hours
+
+Choose **Recurring → Hourly** and pick an interval of 1–24 hours. Without a time window, the first return is one full interval away.
+
+Turn on **Active hours** to start at a fixed local time each day. For example, every four hours from 09:00 through 17:00 brings the tab back at 09:00, 13:00 and 17:00. **Weekdays only** follows your week and weekend settings.
+
+If Chrome misses one or more returns, Snoozr opens the page once in the background, even outside your chosen days or hours. For example, on a Monday–Friday schedule, a missed Friday reminder opens when you start Chrome on Saturday. The next reminder stays on Monday. Snoozr stops after the end date.
+
 ## Reuse a time
 
 **Repeat last snooze** uses the current page’s title and URL. It never copies a note. A delay starts again when you click. A fixed date works until it passes. If the last choice was recurring or has expired, the shortcut opens Snoozr so you can pick a new time.

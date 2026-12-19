@@ -1,5 +1,7 @@
 import type { SnoozeCommand, SnoozedTab } from '../types';
 
+import { hourlyError } from './recurrence';
+
 export default async function changeSnooze(command: SnoozeCommand) {
   const result = await chrome.runtime.sendMessage({ snooze: command });
   if (!result?.ok)
@@ -45,6 +47,7 @@ export function validTab(tab: SnoozedTab) {
     return false;
   const p = tab.recurrencePattern;
   if (!p) return !tab.isRecurring;
+  if (p.type === 'hourly') return tab.isRecurring === true && !hourlyError(p);
   if (
     !['daily', 'weekdays', 'weekly', 'monthly'].includes(p.type) ||
     typeof p.time !== 'string' ||
