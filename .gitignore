@@ -25,3 +25,8 @@ dist-ssr
 
 # Generated extension packages
 *.zip
+
+# Project skills restored from skills-lock.json
+/.agents/skills/chrome-extensions/
+/.agents/skills/modern-web-guidance/
+/.agents/skills/retrieving-developer-knowledge/

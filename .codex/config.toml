@@ -1,0 +1,15 @@
+[mcp_servers.chrome-devtools]
+command = "npx"
+args = [
+  "-y",
+  "chrome-devtools-mcp@1.17.0",
+  "--categoryExtensions",
+  "--isolated",
+  "--no-usage-statistics",
+  "--no-performance-crux",
+]
+startup_timeout_sec = 30
+
+[mcp_servers.google-developer-knowledge]
+url = "https://developerknowledge.googleapis.com/mcp"
+enabled_tools = ["search_documents", "get_documents"]

@@ -32,6 +32,15 @@ When working on specific types of tasks, refer to these detailed guides:
 - **[New Feature Development](.github/prompts/new-feature.prompt.md)** - Use these instructions when implementing new features or functionality
 - **[Troubleshooting Issues](.github/prompts/troubleshooting.prompt.md)** - Use these instructions when diagnosing and fixing bugs or issues
 
+### Chrome development tools for Codex
+
+On a fresh checkout, restore the project skills with `npx -y skills@1.11.0 install --agent codex --frozen-lockfile`. This reads [skills-lock.json](skills-lock.json).
+
+- Use `chrome-extensions` for extension work and `modern-web-guidance` for web UI and browser APIs.
+- Use `retrieving-developer-knowledge` with `google-developer-knowledge` to check current Chrome documentation. Send only public search terms or documentation paths.
+- Test the built `dist/` directory with `chrome-devtools` in its isolated profile. Use fictional tabs and notes. Do not connect to a personal Chrome profile.
+- When creating or changing the extension, create or update `CHROMEWEBSTORE.md` at the project root using the `chrome-extensions` store template. Check permission justifications against `src/manifest.ts` and the code that uses each permission. Reuse existing store copy and artwork.
+
 ## Setup and Development
 
 ### Prerequisites
