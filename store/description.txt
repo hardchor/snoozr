@@ -1,13 +1,16 @@
-You found the train you want, but tickets go on sale Friday. Snooze the tab until then. Snoozr closes it now and reopens the page when it’s time.
+Inbox zero, but for your tabs.
 
-Click Snoozr in your toolbar or right-click a page and choose “Snooze this tab.”
+Keep the tabs you’re working on. Snooze the ones you’re keeping open as reminders. Snoozr closes them now and brings them back at the time you choose.
 
-• Pick Tonight, Tomorrow or This weekend. You can also choose a date and time or customize these presets.
-• Leave yourself a note, like “Check if breakfast is included.” Notes can appear in Chrome notifications.
-• Set a page to reopen on a schedule. Try your planning board every Monday or your timesheet every Friday.
-• Search snoozed tabs by title, site or note. Change the time or choose Wake now to bring a page back early.
+• Client call at 3? Snooze the brief, proposal and pricing sheet together until 2:55.
+• Start the week with your planning board. Set it to reopen every Monday at 9.
+• Tickets for the night train to Vienna go on sale Friday. Snooze the booking page until 9:15 that morning and leave yourself a note: “Check if breakfast is included.”
 
-If Chrome is closed when tabs are due, Snoozr reopens them in the background when you return. Your current tab stays active. If several tabs are due, you get one notification for the group.
+Click Snoozr in your toolbar or right-click a page and choose “Snooze this tab.” Pick a preset like Tonight or Tomorrow, or choose a date and time. You can customize the presets too.
+
+Search snoozed tabs by title, site or note. Change the time or choose Wake now to bring a page back early. If it comes back while you’re busy, choose Not now for another hour.
+
+Chrome notifications can include your notes. If several tabs are due, you get one notification for the group. If Chrome is closed, Snoozr reopens those tabs in the background when you return. Your current tab stays active.
 
 Snoozr saves the page address, not a snapshot. Save any unfinished work before you snooze.
 
