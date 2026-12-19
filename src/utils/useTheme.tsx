@@ -2,79 +2,58 @@ import { useEffect, useState } from 'react';
 
 type Theme = 'silk' | 'dark';
 
-/**
- * Custom hook for managing theme state across the extension
- * Handles loading saved theme preference, system theme detection, and theme toggling
- * @returns {Object} Theme state and toggle function
- */
-const useTheme = (): {
-  theme: Theme;
-  toggleTheme: () => void;
-} => {
+export default function useTheme() {
   const [theme, setTheme] = useState<Theme>('silk');
-
-  // Load theme from storage or use system preference
   useEffect(() => {
-    const loadTheme = async (): Promise<void> => {
-      try {
-        const { theme: savedTheme } = (await chrome.storage.local.get(
-          'theme'
-        )) as { theme?: Theme };
-
-        // If no saved theme, check system preference
-        if (!savedTheme) {
-          const prefersDark = window.matchMedia(
-            '(prefers-color-scheme: dark)'
-          ).matches;
-          const systemTheme = prefersDark ? 'dark' : 'silk';
-          setTheme(systemTheme);
-          document.documentElement.setAttribute('data-theme', systemTheme);
-        } else {
-          setTheme(savedTheme);
-          document.documentElement.setAttribute('data-theme', savedTheme);
-        }
-      } catch (error) {
-        // Use light theme as fallback
-        setTheme('silk');
-        document.documentElement.setAttribute('data-theme', 'silk');
+    const scheme = window.matchMedia('(prefers-color-scheme: dark)');
+    let preference: unknown;
+    let initial = true;
+    function apply() {
+      const value =
+        preference === 'silk' || preference === 'dark'
+          ? preference
+          : scheme.matches
+            ? 'dark'
+            : 'silk';
+      document.documentElement.dataset.theme = value;
+      setTheme(value);
+    }
+    function onChange(
+      changes: Record<string, chrome.storage.StorageChange>,
+      area: string
+    ) {
+      if (area === 'local' && changes.theme) {
+        initial = false;
+        preference = changes.theme.newValue;
+        apply();
       }
-    };
-
-    loadTheme();
-
-    // Listen for system theme changes
-    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-    const handleChange = async (e: MediaQueryListEvent): Promise<void> => {
-      try {
-        // Check if user has explicitly set a preference
-        const { theme: savedTheme } = (await chrome.storage.local.get(
-          'theme'
-        )) as { theme?: Theme };
-        // Only update if user hasn't explicitly set a preference
-        if (!savedTheme) {
-          const newTheme = e.matches ? 'dark' : 'silk';
-          setTheme(newTheme);
-          document.documentElement.setAttribute('data-theme', newTheme);
+    }
+    scheme.addEventListener('change', apply);
+    chrome.storage.onChanged.addListener(onChange);
+    chrome.storage.local.get('theme').then(
+      (data) => {
+        if (initial) {
+          preference = data.theme;
+          apply();
         }
-      } catch (error) {
-        // Ignore errors
+      },
+      () => {
+        if (initial) apply();
       }
+    );
+    return () => {
+      initial = false;
+      scheme.removeEventListener('change', apply);
+      chrome.storage.onChanged.removeListener(onChange);
     };
-
-    mediaQuery.addEventListener('change', handleChange);
-    return () => mediaQuery.removeEventListener('change', handleChange);
   }, []);
-
-  // Toggle theme function
-  const toggleTheme = (): void => {
-    const newTheme = theme === 'silk' ? 'dark' : 'silk';
-    setTheme(newTheme);
-    document.documentElement.setAttribute('data-theme', newTheme);
-    // Save theme preference
-    chrome.storage.local.set({ theme: newTheme });
-  };
-
+  function toggleTheme() {
+    const next = theme === 'dark' ? 'silk' : 'dark';
+    document.documentElement.dataset.theme = next;
+    setTheme(next);
+    chrome.storage.local.set({ theme: next }).catch(() => {
+      /* Keep the choice for this view. */
+    });
+  }
   return { theme, toggleTheme };
-};
-
-export default useTheme;
+}

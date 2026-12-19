@@ -1,184 +1,50 @@
-import React, { useEffect, useId, useState } from 'react';
+import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
-import { Pencil } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 
-import EditTabMetaModal from '../../components/EditTabMetaModal';
 import OneTimeSnoozeFields from '../../components/OneTimeSnoozeFields';
-import { SnoozedTab } from '../../types';
-import { nextDayForDatetimeLocal } from '../../utils/datetime';
-import { getCurrentTab } from '../../utils/tabs';
+import { formatDateInputYMD } from '../../utils/datetime';
+import { useMinute } from '../../utils/useSchedule';
+import { usePopup } from '../context';
 
-function CustomSnoozeView(): React.ReactElement {
-  const [activeTab, setActiveTab] = useState<chrome.tabs.Tab | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [customDate, setCustomDate] = useState<string>(
-    nextDayForDatetimeLocal()
-  );
-  const dateTimeId = useId();
-  const [isEditing, setIsEditing] = useState(false);
-  const [editedTitle, setEditedTitle] = useState<string>('');
-  const [editedNote, setEditedNote] = useState<string>('');
-  const toggleEdit = (): void => {
-    setIsEditing((prev) => {
-      const next = !prev;
-      if (next && !editedTitle && activeTab?.title) {
-        setEditedTitle(activeTab.title);
-      }
-      return next;
-    });
-  };
-
-  useEffect(() => {
-    const fetchTab = async (): Promise<void> => {
-      try {
-        const tab = await getCurrentTab();
-        setActiveTab(tab);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchTab();
-  }, []);
-
-  const handleSnooze = async (): Promise<void> => {
-    if (!activeTab || !activeTab.id) return;
-
-    const wakeTime = new Date(customDate).getTime();
-
-    const titleFromEditor = editedTitle.trim();
-    const noteFromEditor = editedNote.trim();
-    const tabInfo = {
-      id: activeTab.id,
-      url: activeTab.url,
-      title: titleFromEditor || activeTab.title,
-      favicon: activeTab.favIconUrl,
-      note: noteFromEditor ? noteFromEditor.slice(0, 300) : undefined,
-      createdAt: Date.now(),
-      wakeTime,
-    };
-
-    // Save snoozed tab info to storage
-    await chrome.storage.local.get({ snoozedTabs: [] }, async (data) => {
-      const snoozedTabs = data.snoozedTabs as SnoozedTab[];
-      snoozedTabs.push(tabInfo);
-      await chrome.storage.local.set({ snoozedTabs });
-
-      // Create alarm for this tab
-      await chrome.alarms.create(`snoozed-tab-${tabInfo.id}`, {
-        when: wakeTime,
-      });
-
-      // Close the tab
-      await chrome.tabs.remove(tabInfo.id);
-
-      // Close the popup
-      window.close();
-    });
-  };
-
-  const handleSubmit = async (
-    e: React.FormEvent<HTMLFormElement>
-  ): Promise<void> => {
-    e.preventDefault();
-    await handleSnooze();
-  };
-
-  if (loading) {
-    return (
-      <div className='flex min-h-[300px] items-center justify-center'>
-        <span className='loading loading-spinner loading-lg' />
-      </div>
-    );
-  }
-
+export default function CustomSnoozeView() {
+  const { settings, busy, snooze } = usePopup();
+  const now = useMinute();
+  const [value, setValue] = useState(() => {
+    const date = new Date();
+    date.setDate(date.getDate() + 1);
+    return formatDateInputYMD(date) + 'T' + settings.startOfDay;
+  });
+  const wake = new Date(value).getTime();
   return (
-    <div className='card bg-base-100 mx-auto w-full max-w-sm min-w-[20rem] shadow-xl'>
-      <div className='card-body p-5'>
-        <div className='mb-4 flex items-center'>
-          <Link
-            to='/'
-            className='btn btn-circle btn-ghost btn-sm mr-2'
-            aria-label='Back to main menu'
-            viewTransition={{ types: ['slide-right'] }}
-          >
-            <svg
-              xmlns='http://www.w3.org/2000/svg'
-              fill='none'
-              viewBox='0 0 24 24'
-              strokeWidth={2}
-              stroke='currentColor'
-              className='h-6 w-6'
-            >
-              <path
-                strokeLinecap='round'
-                strokeLinejoin='round'
-                d='M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18'
-              />
-            </svg>
-          </Link>
-          <h2 className='card-title text-primary'>Pick a Date/Time</h2>
-        </div>
-
-        {activeTab && (
-          <div className='bg-base-100 mb-4 rounded-lg p-3 shadow-2xs'>
-            <div className='flex w-full items-center'>
-              {activeTab.favIconUrl && (
-                <img
-                  src={activeTab.favIconUrl}
-                  alt='Tab favicon'
-                  className='mr-3 h-5 w-5'
-                  onError={(e) => {
-                    e.currentTarget.style.display = 'none';
-                  }}
-                />
-              )}
-              <div className='flex-1 truncate text-sm font-medium'>
-                {editedTitle || activeTab.title}
-              </div>
-              <button
-                type='button'
-                className='btn btn-ghost btn-xs ml-2'
-                onClick={toggleEdit}
-                aria-label='Edit title and note'
-              >
-                <Pencil className='h-3.5 w-3.5' strokeWidth={2} />
-              </button>
-            </div>
-            <EditTabMetaModal
-              open={isEditing}
-              titleValue={editedTitle}
-              noteValue={editedNote}
-              setTitleValue={setEditedTitle}
-              setNoteValue={setEditedNote}
-              onClear={() => {
-                setEditedTitle('');
-                setEditedNote('');
-                setIsEditing(false);
-              }}
-              onClose={() => setIsEditing(false)}
-            />
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit}>
-          <div className='mb-4 space-y-4'>
-            <p className='text-sm'>Select when to bring this tab back:</p>
-            <OneTimeSnoozeFields
-              mode='single'
-              dateTime={customDate}
-              setDateTime={(val) => setCustomDate(val)}
-              ids={{ dateTimeId }}
-            />
-          </div>
-
-          <button type='submit' className='btn btn-primary btn-block'>
-            Snooze until selected time
-          </button>
-        </form>
+    <section className='schedule-view'>
+      <div className='schedule-heading'>
+        <Link to='/' className='icon-btn' aria-label='Back to snooze times'>
+          <ArrowLeft />
+        </Link>
+        <h1>Pick a date</h1>
       </div>
-    </div>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void snooze(wake);
+        }}
+      >
+        <OneTimeSnoozeFields
+          value={value}
+          onChange={setValue}
+          startOfWeek={settings.startOfWeek}
+        />
+        <button
+          className='btn btn-primary w-full'
+          type='submit'
+          disabled={busy || !(wake > now)}
+        >
+          {Number.isFinite(wake) && wake <= now
+            ? 'Choose a future time'
+            : 'Snooze tab'}
+        </button>
+      </form>
+    </section>
   );
 }
-
-export default CustomSnoozeView;

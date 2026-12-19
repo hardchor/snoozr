@@ -1,15 +1,3 @@
-import { type ComponentType } from 'react';
-
-export interface SnoozeOption {
-  id: string;
-  label: string;
-  hours?: number;
-  days?: number;
-  custom?: boolean;
-  calculateTime?: () => number;
-  icon?: ComponentType<{ className?: string; strokeWidth?: number }>;
-}
-
 export interface RecurrencePattern {
   type: 'daily' | 'weekdays' | 'weekly' | 'monthly';
   daysOfWeek?: number[]; // 0 = Sunday, 1 = Monday, etc.

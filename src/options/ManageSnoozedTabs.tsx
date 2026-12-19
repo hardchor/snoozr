@@ -1,246 +1,297 @@
-import React, { useRef } from 'react';
+import { useState } from 'react';
 import {
-  AlarmClock,
-  AlertCircle,
-  Clock,
-  Download,
+  ArrowUpRight,
+  Check,
+  CircleAlert,
   Pencil,
-  RotateCcw,
+  Repeat2,
+  Search,
+  SearchX,
   StickyNote,
   Sunrise,
   Trash2,
-  Upload,
+  X,
 } from 'lucide-react';
 
+import { Confirm } from '../components/Dialog';
+import Favicon from '../components/Favicon';
 import { SnoozedTab } from '../types';
+import {
+  calculateTimeLeft,
+  formatDateInputYMD,
+  formatTimeInputHM,
+} from '../utils/datetime';
+import { calendarDay, dayNames, shortDate, siteName } from '../utils/display';
+import { SnoozrSettings } from '../utils/settings';
+import { useMinute } from '../utils/useSchedule';
+import EditSnooze from './EditSnooze';
+import EmptySchedule from './EmptySchedule';
+import { changeTab, wakeNow } from './scheduleActions';
+import TransferTabs from './TransferTabs';
 
-interface ManageSnoozedTabsProps {
-  snoozedTabItems: SnoozedTab[];
-  loading: boolean;
-  wakeTabNow: (tab: SnoozedTab) => void;
-  removeTab: (tab: SnoozedTab) => void;
-  formatHumanFriendlyDate: (timestamp: number) => string;
-  calculateTimeLeft: (wakeTime: number) => string;
-  openTabInNewTab: (tab: SnoozedTab) => void;
-  onEditTab?: (tab: SnoozedTab) => void;
-  onExport?: () => void;
-  onImportFileSelected?: (file: File) => void;
+const filters = ['All', 'One-time', 'Recurring'];
+
+function frequency(tab: SnoozedTab) {
+  const pattern = tab.recurrencePattern;
+  if (pattern?.type === 'weekly' && Array.isArray(pattern.daysOfWeek))
+    return pattern.daysOfWeek.map((i) => dayNames[i]?.slice(0, 3)).join(', ');
+  if (pattern?.type === 'monthly') return 'Monthly';
+  if (pattern?.type === 'weekdays') return 'Weekdays';
+  if (pattern?.type === 'daily') return 'Daily';
+  return 'Recurring';
 }
 
-function ManageSnoozedTabs({
-  snoozedTabItems,
-  loading,
-  wakeTabNow,
-  removeTab,
-  formatHumanFriendlyDate,
-  calculateTimeLeft,
-  openTabInNewTab,
-  onEditTab = undefined,
-  onExport = undefined,
-  onImportFileSelected = undefined,
-}: ManageSnoozedTabsProps) {
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-
-  const triggerImport = (): void => {
-    fileInputRef.current?.click();
-  };
-
-  const renderLoading = () => (
-    <div className='p-8 text-center'>
-      <span className='loading loading-spinner loading-lg' />
-    </div>
-  );
-
-  const renderEmptyState = () => (
-    <div className='card bg-base-100 w-full shadow-xl'>
-      <div className='card-body text-center'>
-        <h2 className='card-title justify-center'>
-          <AlertCircle className='text-warning mr-2 h-5 w-5' strokeWidth={2} />
-          No Snoozed Tabs
-        </h2>
-        <p>
-          You don&apos;t have any snoozed tabs at the moment. Snooze a tab by
-          clicking the extension icon.
-        </p>
-      </div>
-    </div>
-  );
-
-  const renderTabsTable = () => (
-    <div className='overflow-x-auto px-0 sm:px-0 md:overflow-x-visible'>
-      <table className='table-zebra table w-full min-w-[820px] md:min-w-0'>
-        <thead>
-          <tr>
-            <th className='w-1/4'>Tab</th>
-            <th className='w-1/4'>
-              <div className='flex items-center'>
-                <AlarmClock className='mr-1 h-4 w-4' strokeWidth={2} />
-                Snooze Until
-              </div>
-            </th>
-            <th className='w-1/6'>
-              <div className='flex items-center'>
-                <Clock className='mr-1 h-4 w-4' strokeWidth={2} />
-                Time Left
-              </div>
-            </th>
-            <th className='w-1/3 text-right'>Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {snoozedTabItems.map((tab) => (
-            <tr key={tab.id}>
-              <td>
-                <div className='flex items-center space-x-2'>
-                  {tab.favicon && (
-                    <img
-                      src={tab.favicon}
-                      alt='Tab favicon'
-                      className='h-5 w-5 shrink-0'
-                      onError={(e) => {
-                        e.currentTarget.style.display = 'none';
-                      }}
-                    />
-                  )}
-                  <div className='flex items-center'>
-                    <button
-                      type='button'
-                      className='link link-primary max-w-[260px] truncate text-left sm:max-w-[360px]'
-                      title={tab.title || tab.url}
-                      onClick={() => openTabInNewTab(tab)}
-                    >
-                      {tab.title || tab.url || 'Unknown tab'}
-                    </button>
-                    {tab.isRecurring && (
-                      <div className='tooltip' data-tip='Recurring snooze'>
-                        <RotateCcw
-                          className='text-accent ml-1.5 h-3.5 w-3.5'
-                          strokeWidth={2.5}
-                        />
-                      </div>
-                    )}
-                    {tab.note?.trim() && (
-                      <div className='tooltip tooltip-right tooltip-info ml-1.5'>
-                        <div className='tooltip-content max-w-[320px] text-left whitespace-pre-wrap'>
-                          {tab.note}
-                        </div>
-                        <StickyNote
-                          className='text-accent h-3.5 w-3.5'
-                          strokeWidth={2.5}
-                          aria-label='View note'
-                        />
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </td>
-              <td className='whitespace-normal'>
-                {formatHumanFriendlyDate(tab.wakeTime)}
-              </td>
-              <td>{calculateTimeLeft(tab.wakeTime)}</td>
-              <td className='text-right'>
-                <div className='flex flex-wrap justify-end gap-2'>
-                  <button
-                    type='button'
-                    className='btn btn-primary btn-sm'
-                    onClick={() => wakeTabNow(tab)}
-                  >
-                    <Sunrise className='mr-1 h-4 w-4' strokeWidth={2} />
-                    Wake Now
-                  </button>
-                  {onEditTab && (
-                    <div className='tooltip' data-tip='Edit'>
-                      <button
-                        type='button'
-                        className='btn btn-outline btn-sm'
-                        onClick={() => onEditTab(tab)}
-                        aria-label='Edit'
-                      >
-                        <Pencil className='h-4 w-4' strokeWidth={2} />
-                      </button>
-                    </div>
-                  )}
-                  <div className='tooltip tooltip-error' data-tip='Delete tab'>
-                    <button
-                      type='button'
-                      className='btn btn-outline btn-error btn-sm'
-                      onClick={() => removeTab(tab)}
-                      aria-label='Delete tab'
-                    >
-                      <Trash2 className='h-4 w-4' strokeWidth={2} />
-                    </button>
-                  </div>
-                </div>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-
-  let content: React.ReactElement;
-  if (loading) {
-    content = renderLoading();
-  } else if (snoozedTabItems.length === 0) {
-    content = renderEmptyState();
-  } else {
-    content = renderTabsTable();
+export default function ManageSnoozedTabs({
+  tabs,
+  settings,
+}: {
+  tabs: SnoozedTab[];
+  settings: SnoozrSettings;
+}) {
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState('All');
+  const [edit, setEdit] = useState<SnoozedTab>();
+  const [remove, setRemove] = useState<SnoozedTab>();
+  const [status, setStatus] = useState<{ message: string; error: boolean }>();
+  const [busy, setBusy] = useState(false);
+  const now = useMinute();
+  function notify(message: string, error = false) {
+    setStatus({ message, error });
   }
-
+  async function perform(action: () => Promise<void>) {
+    if (busy) return;
+    setBusy(true);
+    setStatus(undefined);
+    try {
+      await action();
+    } catch {
+      notify(
+        'Could not complete the action. Check the schedule and try again.',
+        true
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  const matches = tabs
+    .filter((t) => {
+      if (
+        filter !== 'All' &&
+        Boolean(t.isRecurring) !== (filter === 'Recurring')
+      )
+        return false;
+      return [t.title, t.url, t.note]
+        .join(' ')
+        .toLowerCase()
+        .includes(query.trim().toLowerCase());
+    })
+    .sort((a, b) => a.wakeTime - b.wakeTime);
+  const groups = new Map<string, SnoozedTab[]>();
+  for (const tab of matches) {
+    const key = formatDateInputYMD(new Date(tab.wakeTime));
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key)!.push(tab);
+  }
   return (
-    <div className='card bg-base-200 border-base-300 mb-8 border shadow-2xl'>
-      <div className='card-body'>
-        <div className='mb-2 flex items-center justify-between'>
-          <h1 className='card-title text-primary text-2xl font-bold'>
-            Manage Snoozed Tabs
-          </h1>
-          <div className='flex items-center gap-2'>
-            {onExport && (
-              <button
-                type='button'
-                className='btn btn-outline btn-sm'
-                onClick={onExport}
-              >
-                <Download className='mr-1 h-4 w-4' strokeWidth={2} />
-                Export JSON
-              </button>
-            )}
-            {onImportFileSelected && (
-              <>
-                <input
-                  ref={fileInputRef}
-                  type='file'
-                  accept='application/json,.json'
-                  className='hidden'
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) onImportFileSelected(file);
-                    if (fileInputRef.current) fileInputRef.current.value = '';
-                  }}
-                />
+    <section className='agenda'>
+      <div className='page-heading'>
+        <h1>Snoozed tabs</h1>
+        <TransferTabs count={tabs.length} notify={notify} />
+      </div>
+      {status && (
+        <div
+          role='status'
+          className={'notice' + (status.error ? ' form-error' : '')}
+        >
+          {status.error ? <CircleAlert size={18} /> : <Check size={18} />}
+          {status.message}
+          <button
+            type='button'
+            className='icon-btn ml-auto'
+            aria-label='Dismiss'
+            onClick={() => setStatus(undefined)}
+          >
+            <X />
+          </button>
+        </div>
+      )}
+      {!tabs.length ? (
+        <EmptySchedule />
+      ) : (
+        <>
+          <div className='tools'>
+            <label className='search-tabs'>
+              <Search size={17} />
+              <input
+                type='search'
+                aria-label='Search snoozed tabs'
+                placeholder='Search tabs, sites or notes'
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </label>
+            <div
+              className='filters'
+              role='group'
+              aria-label='Filter by schedule'
+            >
+              {filters.map((name) => (
                 <button
                   type='button'
-                  className='btn btn-outline btn-sm'
-                  onClick={triggerImport}
+                  key={name}
+                  aria-pressed={name === filter}
+                  onClick={() => setFilter(name)}
                 >
-                  <Upload className='mr-1 h-4 w-4' strokeWidth={2} />
-                  Import JSON
+                  {name}
                 </button>
-              </>
-            )}
+              ))}
+            </div>
           </div>
-        </div>
-        {content}
-      </div>
-    </div>
+          <span className='sr-only' aria-live='polite'>
+            {matches.length} matching tabs
+          </span>
+          {!matches.length && (
+            <div className='empty'>
+              <SearchX size={32} className='muted' />
+              <h2>No matching tabs</h2>
+              <button
+                type='button'
+                className='btn'
+                onClick={() => {
+                  setFilter('All');
+                  setQuery('');
+                }}
+              >
+                Clear filters
+              </button>
+            </div>
+          )}
+          {Array.from(groups, ([key, items]) => {
+            const date = new Date(items[0].wakeTime);
+            return (
+              <section className='day-group' key={key}>
+                <h2>
+                  {calendarDay(date, now)} <span>{shortDate(date, now)}</span>
+                </h2>
+                <ul>
+                  {items.map((tab) => {
+                    const title = tab.title || tab.url || 'Untitled tab';
+                    const time = new Date(tab.wakeTime);
+                    const left = calculateTimeLeft(tab.wakeTime, now);
+                    return (
+                      <li className='agenda-row' key={tab.id}>
+                        <div className='when'>
+                          <time dateTime={time.toISOString()}>
+                            {formatTimeInputHM(time)}
+                          </time>
+                          <span className='hint'>
+                            {left === 'Now' ? 'Due now' : 'in ' + left}
+                          </span>
+                        </div>
+                        <Favicon src={tab.favicon} />
+                        <div className='page-info'>
+                          <button
+                            type='button'
+                            className='open-copy'
+                            disabled={!tab.url}
+                            title={'Open a copy and keep this snooze: ' + title}
+                            onClick={() =>
+                              perform(async () => {
+                                await chrome.tabs.create({ url: tab.url });
+                              })
+                            }
+                          >
+                            <span className='truncate'>{title}</span>
+                            <ArrowUpRight size={14} aria-hidden='true' />
+                            <span className='sr-only'> (open a copy)</span>
+                          </button>
+                          <div className='site-info'>
+                            <span className='truncate'>
+                              {siteName(tab.url)}
+                            </span>
+                            {tab.isRecurring && (
+                              <span className='repeat'>
+                                <Repeat2 size={14} />
+                                {frequency(tab)}
+                              </span>
+                            )}
+                          </div>
+                          {tab.note && (
+                            <div className='note' title={tab.note}>
+                              <StickyNote size={13} />
+                              <span className='truncate'>{tab.note}</span>
+                            </div>
+                          )}
+                        </div>
+                        <div className='row-actions'>
+                          <button
+                            type='button'
+                            className='btn wake'
+                            disabled={busy || !tab.url}
+                            title={
+                              tab.isRecurring
+                                ? 'Open now and advance to the next occurrence'
+                                : 'Open now and end this snooze'
+                            }
+                            onClick={() => perform(() => wakeNow(tab))}
+                          >
+                            <Sunrise size={16} />
+                            Wake now
+                          </button>
+                          <button
+                            type='button'
+                            className='icon-btn'
+                            disabled={busy}
+                            title='Edit snooze'
+                            aria-label={'Edit ' + title}
+                            onClick={() => setEdit(tab)}
+                          >
+                            <Pencil />
+                          </button>
+                          <button
+                            type='button'
+                            className='icon-btn delete'
+                            disabled={busy}
+                            title='Remove snooze'
+                            aria-label={'Remove ' + title}
+                            onClick={() => setRemove(tab)}
+                          >
+                            <Trash2 />
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            );
+          })}
+        </>
+      )}
+      {edit && (
+        <EditSnooze
+          settings={settings}
+          tab={edit}
+          onDismiss={() => setEdit(undefined)}
+          onSave={(next) => changeTab(edit, next)}
+        />
+      )}
+      {remove && (
+        <Confirm
+          title={
+            remove.isRecurring ? 'Stop recurring snooze?' : 'Remove snooze?'
+          }
+          action='Remove'
+          onDismiss={() => setRemove(undefined)}
+          onConfirm={() => {
+            setRemove(undefined);
+            void perform(() => changeTab(remove));
+          }}
+        >
+          Snoozr won’t reopen “{remove.title || remove.url || 'Untitled tab'}”
+          {remove.isRecurring ? ' or schedule any future repeats' : ''}.
+        </Confirm>
+      )}
+    </section>
   );
 }
-
-ManageSnoozedTabs.defaultProps = {
-  onEditTab: undefined,
-  onExport: undefined,
-  onImportFileSelected: undefined,
-};
-
-export default ManageSnoozedTabs;

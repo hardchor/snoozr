@@ -330,8 +330,11 @@ export async function getSnoozePresets(): Promise<SnoozePreset[]> {
 }
 
 export async function setSnoozePresets(presets: SnoozePreset[]): Promise<void> {
-  return new Promise((resolve) => {
-    chrome.storage.sync.set({ snoozePresets: presets }, () => resolve());
+  return new Promise((resolve, reject) => {
+    chrome.storage.sync.set({ snoozePresets: presets }, () => {
+      if (chrome.runtime?.lastError) reject(chrome.runtime.lastError);
+      else resolve();
+    });
   });
 }
 

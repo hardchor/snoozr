@@ -1,0 +1,31 @@
+import { describe, expect, it } from 'vitest';
+
+import { calendarDay, presetDisplay } from '../display';
+import { DEFAULT_SNOOZE_PRESETS } from '../presets';
+import { DEFAULT_SETTINGS } from '../settings';
+
+describe('wake labels', () => {
+  const now = new Date(2026, 11, 14, 19).getTime();
+  it('uses the actual wake day for the evening preset after hours', () => {
+    expect(
+      presetDisplay(DEFAULT_SNOOZE_PRESETS[1], DEFAULT_SETTINGS, now)
+    ).toMatchObject({ title: 'Tomorrow evening', when: 'Tue, 18:00' });
+  });
+  it('respects customized label templates and start of day', () => {
+    const preset = {
+      ...DEFAULT_SNOOZE_PRESETS[2],
+      titleTemplate: 'Coffee at {startOfDay}',
+    };
+    expect(
+      presetDisplay(preset, { ...DEFAULT_SETTINGS, startOfDay: '08:15' }, now)
+    ).toMatchObject({ title: 'Coffee at 08:15', when: 'Tue, 08:15' });
+  });
+  it('groups the day after New Year’s Eve as tomorrow', () => {
+    expect(
+      calendarDay(
+        new Date(2027, 0, 1, 18),
+        new Date(2026, 11, 31, 23).getTime()
+      )
+    ).toBe('Tomorrow');
+  });
+});

@@ -14,7 +14,7 @@ import {
  */
 const useSettings = (): [
   SnoozrSettings,
-  (partial: Partial<SnoozrSettings>) => void,
+  (partial: Partial<SnoozrSettings>) => Promise<void>,
   boolean,
 ] => {
   const [settings, setSettings] = useState<SnoozrSettings>(DEFAULT_SETTINGS);
@@ -33,13 +33,10 @@ const useSettings = (): [
     };
   }, []);
 
-  const setPartialSettings = (partial: Partial<SnoozrSettings>) => {
-    setSettings((prev) => {
-      const updated = { ...prev, ...partial };
-      setSnoozrSettings(updated);
-      return updated;
-    });
-  };
+  async function setPartialSettings(partial: Partial<SnoozrSettings>) {
+    await setSnoozrSettings(partial);
+    setSettings((prev) => ({ ...prev, ...partial }));
+  }
 
   return [settings, setPartialSettings, loading];
 };

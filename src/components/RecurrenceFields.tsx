@@ -1,191 +1,147 @@
-import React from 'react';
+import { CalendarClock } from 'lucide-react';
 
 import { RecurrencePattern } from '../types';
 import {
   computeWeekdayIndices,
+  formatDateInputYMD,
+  formatTimeInputHM,
+  getAllDayIndices,
   orderedWeekdayIndices,
 } from '../utils/datetime';
+import { dayNames, shortDate } from '../utils/display';
 import { SnoozrSettings } from '../utils/settings';
+import TimeField from './TimeField';
 
-type RecurrenceFieldsProps = {
-  recurrenceType: RecurrencePattern['type'];
-  setRecurrenceType: (type: RecurrencePattern['type']) => void;
-  time: string;
-  setTime: (time: string) => void;
-  selectedDays: number[];
-  toggleDay: (day: number) => void;
-  dayOfMonth: number;
-  setDayOfMonth: (day: number) => void;
-  endDate: string;
-  setEndDate: (date: string) => void;
+interface Props {
+  pattern: RecurrencePattern;
+  onChange: (pattern: RecurrencePattern) => void;
   settings: SnoozrSettings;
-  ids: {
-    patternId: string;
-    timeId: string;
-    daysOfWeekId: string;
-    dayOfMonthId: string;
-    endDateId: string;
-  };
-};
+  result: { next?: number; error?: string };
+}
 
-function RecurrenceFields({
-  recurrenceType,
-  setRecurrenceType,
-  time,
-  setTime,
-  selectedDays,
-  toggleDay,
-  dayOfMonth,
-  setDayOfMonth,
-  endDate,
-  setEndDate,
+export default function RecurrenceFields({
+  pattern,
+  onChange,
   settings,
-  ids,
-}: RecurrenceFieldsProps): React.ReactElement {
-  const showDaysOfWeek =
-    recurrenceType === 'weekly' ||
-    recurrenceType === 'weekdays' ||
-    recurrenceType === 'daily';
+  result,
+}: Props) {
+  const weekdays = computeWeekdayIndices(
+    settings.startOfWeek,
+    settings.startOfWeekend
+  );
+  const selected =
+    pattern.type === 'daily'
+      ? getAllDayIndices()
+      : pattern.type === 'weekdays'
+        ? weekdays
+        : (pattern.daysOfWeek ?? [new Date().getDay()]);
+  function changeType(type: RecurrencePattern['type']) {
+    onChange({
+      ...pattern,
+      type,
+      daysOfWeek:
+        type === 'weekly'
+          ? (pattern.daysOfWeek ?? [new Date().getDay()])
+          : undefined,
+      dayOfMonth:
+        type === 'monthly'
+          ? (pattern.dayOfMonth ?? new Date().getDate())
+          : undefined,
+    });
+  }
+  function toggle(day: number) {
+    const daysOfWeek = selected.includes(day)
+      ? selected.filter((d) => d !== day)
+      : [...selected, day].sort();
+    onChange({ ...pattern, type: 'weekly', daysOfWeek });
+  }
+  const next = result.next && new Date(result.next);
   return (
     <>
-      <fieldset className='fieldset'>
-        <label className='label' htmlFor={ids.patternId}>
-          Recurrence Pattern
-        </label>
-        <select
-          id={ids.patternId}
-          className='select'
-          value={recurrenceType}
-          onChange={(e) =>
-            setRecurrenceType(e.target.value as RecurrencePattern['type'])
-          }
-          aria-label='Recurrence Pattern'
-        >
-          <option value='daily'>Daily</option>
-          <option value='weekdays'>
-            {(() => {
-              const idx = computeWeekdayIndices(
-                settings.startOfWeek,
-                settings.startOfWeekend
-              );
-              const ordered = orderedWeekdayIndices(
-                settings.startOfWeek
-              ).filter((d) => idx.includes(d));
-              const weekdays = ordered
-                .map((d) => {
-                  switch (d) {
-                    case 0:
-                      return 'Sun';
-                    case 1:
-                      return 'Mon';
-                    case 2:
-                      return 'Tue';
-                    case 3:
-                      return 'Wed';
-                    case 4:
-                      return 'Thu';
-                    case 5:
-                      return 'Fri';
-                    case 6:
-                      return 'Sat';
-                    default:
-                      return '';
-                  }
-                })
-                .join(', ');
-              return `Weekdays (${weekdays})`;
-            })()}
-          </option>
-          <option value='weekly'>Weekly (custom)</option>
-          <option value='monthly'>Monthly</option>
-        </select>
-      </fieldset>
-
-      <fieldset className='fieldset'>
-        <label className='label' htmlFor={ids.timeId}>
-          Time
-        </label>
-        <input
-          id={ids.timeId}
-          type='time'
-          className='input w-full'
-          value={time}
-          onChange={(e) => setTime(e.target.value)}
-          aria-label='Wake time'
-        />
-      </fieldset>
-
-      {showDaysOfWeek && (
-        <fieldset className='fieldset'>
-          <label className='label' htmlFor={ids.daysOfWeekId}>
-            Days of Week
-          </label>
-          <div
-            className='flex flex-wrap justify-start gap-2'
-            role='group'
-            aria-labelledby={ids.daysOfWeekId}
+      <div className='grid grid-cols-2 gap-3'>
+        <label className='field'>
+          Repeat
+          <select
+            className='select'
+            value={pattern.type}
+            onChange={(e) =>
+              changeType(e.target.value as RecurrencePattern['type'])
+            }
           >
-            {orderedWeekdayIndices(settings.startOfWeek).map((d) => {
-              const labels = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
-              return (
-                <button
-                  key={d}
-                  type='button'
-                  className={`btn btn-circle btn-sm ${selectedDays.includes(d) ? 'btn-primary' : 'btn-outline'}`}
-                  onClick={() => {
-                    // Do not clear current selection when switching patterns
-                    if (recurrenceType !== 'weekly') {
-                      setRecurrenceType('weekly');
-                    }
-                    toggleDay(d);
-                  }}
-                  aria-label={`Day ${d}`}
-                  aria-pressed={selectedDays.includes(d)}
-                >
-                  {labels[d]}
-                </button>
-              );
-            })}
+            <option value='daily'>Every day</option>
+            <option value='weekdays'>Weekdays</option>
+            <option value='weekly'>Weekly</option>
+            <option value='monthly'>Monthly</option>
+          </select>
+        </label>
+        <TimeField
+          value={pattern.time}
+          onChange={(time) => onChange({ ...pattern, time })}
+        />
+      </div>
+      {pattern.type === 'monthly' ? (
+        <label className='field'>
+          Day of the month
+          <select
+            className='select'
+            value={pattern.dayOfMonth ?? 1}
+            onChange={(e) =>
+              onChange({ ...pattern, dayOfMonth: Number(e.target.value) })
+            }
+          >
+            {Array.from({ length: 31 }, (_, i) => (
+              <option key={i + 1}>{i + 1}</option>
+            ))}
+          </select>
+        </label>
+      ) : (
+        <fieldset>
+          <legend className='field-name'>Repeat on</legend>
+          <div className='week-grid'>
+            {orderedWeekdayIndices(settings.startOfWeek).map((d) => (
+              <button
+                type='button'
+                className='choice'
+                key={d}
+                aria-label={dayNames[d]}
+                aria-pressed={selected.includes(d)}
+                onClick={() => toggle(d)}
+              >
+                {dayNames[d].slice(0, 2)}
+              </button>
+            ))}
           </div>
         </fieldset>
       )}
-
-      {recurrenceType === 'monthly' && (
-        <fieldset className='fieldset'>
-          <label className='label' htmlFor={ids.dayOfMonthId}>
-            Day of Month
-          </label>
-          <select
-            id={ids.dayOfMonthId}
-            className='select'
-            value={dayOfMonth}
-            onChange={(e) => setDayOfMonth(Number(e.target.value))}
-            aria-label='Day of month'
-          >
-            {Array.from({ length: 31 }, (_, i) => i + 1).map((day) => (
-              <option key={day} value={day}>
-                {day}
-              </option>
-            ))}
-          </select>
-        </fieldset>
-      )}
-
-      <fieldset className='fieldset'>
-        <label className='label' htmlFor={ids.endDateId}>
-          End Date (Optional)
-        </label>
+      <label className='field'>
+        End date (optional)
         <input
-          id={ids.endDateId}
           type='date'
-          className='input w-full'
-          value={endDate}
-          onChange={(e) => setEndDate(e.target.value)}
-          aria-label='End date'
+          className='input'
+          min={formatDateInputYMD(new Date())}
+          value={
+            pattern.endDate ? formatDateInputYMD(new Date(pattern.endDate)) : ''
+          }
+          onChange={(e) =>
+            onChange({
+              ...pattern,
+              endDate: e.target.value
+                ? new Date(e.target.value + 'T23:59:59.999').getTime()
+                : undefined,
+            })
+          }
         />
-      </fieldset>
+      </label>
+      <div aria-live='polite'>
+        {result.error && <p className='form-error'>{result.error}</p>}
+        {next && (
+          <p className='next-wake'>
+            <CalendarClock size={16} />
+            Next: {dayNames[next.getDay()].slice(0, 3)},{' '}
+            {shortDate(next, Date.now())} at {formatTimeInputHM(next)}
+          </p>
+        )}
+      </div>
     </>
   );
 }
-
-export default RecurrenceFields;

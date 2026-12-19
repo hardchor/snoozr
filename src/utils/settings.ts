@@ -31,8 +31,12 @@ export async function getSnoozrSettings(): Promise<SnoozrSettings> {
 export async function setSnoozrSettings(
   settings: Partial<SnoozrSettings>
 ): Promise<void> {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     chrome.storage.sync.get('settings', (result) => {
+      if (chrome.runtime?.lastError) {
+        reject(chrome.runtime.lastError);
+        return;
+      }
       const { settings: storedSettings } = result as {
         settings?: Partial<SnoozrSettings>;
       };
@@ -41,7 +45,10 @@ export async function setSnoozrSettings(
         ...storedSettings,
         ...settings,
       };
-      chrome.storage.sync.set({ settings: newSettings }, () => resolve());
+      chrome.storage.sync.set({ settings: newSettings }, () => {
+        if (chrome.runtime?.lastError) reject(chrome.runtime.lastError);
+        else resolve();
+      });
     });
   });
 }
