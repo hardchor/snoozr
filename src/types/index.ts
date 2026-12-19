@@ -1,10 +1,20 @@
-export interface RecurrencePattern {
+export interface HourlyPattern {
+  type: 'hourly';
+  intervalHours: number;
+  activeHours?: { start: string; end: string };
+  weekdaysOnly?: boolean;
+  endDate?: number;
+}
+
+interface CalendarPattern {
   type: 'daily' | 'weekdays' | 'weekly' | 'monthly';
   daysOfWeek?: number[]; // 0 = Sunday, 1 = Monday, etc.
   dayOfMonth?: number; // 1-31
   time: string; // HH:MM format
   endDate?: number; // Optional timestamp when recurrence ends
 }
+
+export type RecurrencePattern = CalendarPattern | HourlyPattern;
 
 export interface SnoozedTab {
   wakeStatus?: 'failed' | 'uncertain';

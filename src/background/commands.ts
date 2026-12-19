@@ -2,7 +2,12 @@ import { ReopenedTab, SnoozeCommand, SnoozedTab } from '../types';
 import { logger } from '../utils/logger';
 import { getReturn } from '../utils/returns';
 import { validTab } from '../utils/snoozes';
-import { requireFuture, save, snoozePages } from './schedule';
+import {
+  requireFuture,
+  requireValidHourly,
+  save,
+  snoozePages,
+} from './schedule';
 import { allocate, wake } from './wake';
 
 async function readHistory(): Promise<ReopenedTab[]> {
@@ -130,6 +135,7 @@ export default async function applyCommand(command: SnoozeCommand) {
       wakeTime: command.wakeTime,
       recurrencePattern: command.recurrencePattern,
     };
+    requireValidHourly(updated);
     await save(
       tabs.map((t) => (t.id === current.id ? updated : t)),
       [updated],

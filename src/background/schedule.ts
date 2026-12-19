@@ -5,6 +5,7 @@ import type {
   SnoozeSource,
 } from '../types';
 
+import { hourlyError } from '../utils/recurrence';
 import { isSnoozableUrl } from '../utils/snoozes';
 import { allocate } from './wake';
 
@@ -53,6 +54,12 @@ async function checkPage(source: number, url?: string) {
   return page;
 }
 
+export function requireValidHourly(tab: SnoozeSource['tab']) {
+  const pattern = tab.recurrencePattern;
+  if (pattern?.type === 'hourly' && (!tab.isRecurring || hourlyError(pattern)))
+    throw new Error('Invalid hourly schedule.');
+}
+
 export function requireFuture(wakeTime: number) {
   if (
     !Number.isFinite(wakeTime) ||
@@ -95,16 +102,30 @@ function sameChoice(
 ) {
   const prior = saved.recurrencePattern;
   const next = tab.recurrencePattern;
+  if (
+    saved.title !== tab.title ||
+    saved.note !== tab.note ||
+    Boolean(saved.isRecurring) !== Boolean(tab.isRecurring) ||
+    prior?.type !== next?.type ||
+    prior?.endDate !== next?.endDate
+  )
+    return false;
+  if (prior?.type === 'hourly' || next?.type === 'hourly') {
+    return (
+      prior?.type === 'hourly' &&
+      next?.type === 'hourly' &&
+      prior.intervalHours === next.intervalHours &&
+      Boolean(prior.weekdaysOnly) === Boolean(next.weekdaysOnly) &&
+      prior.activeHours?.start === next.activeHours?.start &&
+      prior.activeHours?.end === next.activeHours?.end &&
+      (!prior.activeHours || saved.wakeTime === tab.wakeTime)
+    );
+  }
   // A relative preset gets a new wake time on every click.
   return (
     (saved.wakeTime === tab.wakeTime ||
       saved.wakeTime - saved.createdAt === delayMs) &&
-    saved.title === tab.title &&
-    saved.note === tab.note &&
-    Boolean(saved.isRecurring) === Boolean(tab.isRecurring) &&
-    prior?.type === next?.type &&
     prior?.time === next?.time &&
-    prior?.endDate === next?.endDate &&
     prior?.dayOfMonth === next?.dayOfMonth &&
     prior?.daysOfWeek?.join() === next?.daysOfWeek?.join()
   );
@@ -122,6 +143,7 @@ export async function snoozePages(
   )
     throw new Error('Choose the tabs to snooze again.');
   const first = entries[0].tab;
+  entries.forEach(({ tab }) => requireValidHourly(tab));
   requireFuture(first.wakeTime);
   const pages = await Promise.all(
     entries.map(({ source, tab }) => checkPage(source, tab.url))

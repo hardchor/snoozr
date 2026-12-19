@@ -10,6 +10,7 @@ import {
   formatTimeInputHM,
   parseLocalTime,
 } from '../utils/datetime';
+import { nextOccurrence } from '../utils/recurrence';
 import { SnoozrSettings } from '../utils/settings';
 import useNextWake from '../utils/useNextWake';
 import { useMinute } from '../utils/useSchedule';
@@ -40,7 +41,15 @@ export default function EditSnooze({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const now = useMinute();
-  const result = useNextWake(pattern, settings);
+  const prior = tab.recurrencePattern;
+  const anchor =
+    pattern.type === 'hourly' &&
+    prior?.type === 'hourly' &&
+    !prior.activeHours &&
+    prior.intervalHours === pattern.intervalHours
+      ? tab.wakeTime
+      : undefined;
+  const result = useNextWake(pattern, settings, anchor);
   const unchanged = tab.isRecurring
     ? pattern === tab.recurrencePattern
     : dateTime === original;
@@ -49,13 +58,21 @@ export default function EditSnooze({
   const valid = wakeTime !== undefined && wakeTime > now;
   async function save() {
     if (!valid || busy) return;
+    const confirmed =
+      !unchanged && pattern.type === 'hourly' && !pattern.activeHours
+        ? nextOccurrence(pattern, new Date(), settings, anchor)
+        : wakeTime;
+    if (!confirmed) {
+      setError('Choose an end date that includes at least one wake-up.');
+      return;
+    }
     setBusy(true);
     try {
       await onSave({
         ...tab,
         title: details.title.trim() || tab.title,
         note: details.note.trim() || undefined,
-        wakeTime,
+        wakeTime: confirmed,
         ...(tab.isRecurring && { recurrencePattern: pattern }),
       });
       onDismiss();

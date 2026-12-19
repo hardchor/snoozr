@@ -4,12 +4,13 @@ import { Clock3 } from 'lucide-react';
 import Dialog from '../components/Dialog';
 import { formatTimeInputHM } from '../utils/datetime';
 import { shortDate } from '../utils/display';
-import { repeatTime } from '../utils/repeat';
+import { SnoozrSettings } from '../utils/settings';
 import { isSnoozableUrl } from '../utils/snoozes';
 import { useMinute } from '../utils/useSchedule';
-import { SnoozePlan } from './draft';
+import { planWake, SnoozePlan } from './draft';
 
 interface Props {
+  settings: SnoozrSettings;
   tabs: chrome.tabs.Tab[];
   currentId: number;
   currentTitle: string;
@@ -24,6 +25,7 @@ function canSave(tab: chrome.tabs.Tab) {
 }
 
 export default function SelectionDialog({
+  settings,
   tabs,
   currentId,
   currentTitle,
@@ -33,7 +35,7 @@ export default function SelectionDialog({
   onSave,
 }: Props) {
   const now = useMinute();
-  const wake = repeatTime(plan, now);
+  const wake = planWake(plan, now, settings);
   const current = tabs.filter((t) => t.id === currentId);
   const supported = tabs.every(canSave);
   return (

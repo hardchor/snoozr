@@ -13,12 +13,11 @@ import Favicon from '../components/Favicon';
 import { SnoozeCommand, SnoozeSource } from '../types';
 import { formatTimeInputHM } from '../utils/datetime';
 import { shortDate, siteName } from '../utils/display';
-import { repeatTime } from '../utils/repeat';
 import changeSnooze, { isSnoozableUrl } from '../utils/snoozes';
 import { useSchedule } from '../utils/useSchedule';
 import useSettings from '../utils/useSettings';
 import useSnoozePresets from '../utils/useSnoozePresets';
-import { PopupContext, SnoozePlan, usePopupDraft } from './draft';
+import { planWake, PopupContext, SnoozePlan, usePopupDraft } from './draft';
 import Router from './router';
 import SelectionDialog from './SelectionDialog';
 
@@ -83,7 +82,7 @@ export default function Popup() {
       if (busy || tab?.id === undefined || !tab.url) return;
       setError('');
       const createdAt = Date.now();
-      const wakeTime = repeatTime(plan, createdAt);
+      const wakeTime = planWake(plan, createdAt, settings);
       if (!wakeTime) {
         setPending(undefined);
         setError('Choose a time in the future.');
@@ -129,7 +128,7 @@ export default function Popup() {
           : { type: 'create', ...entries[0], delayMs }
       );
     },
-    [busy, details, submit, selected, tab]
+    [busy, details, submit, selected, tab, settings]
   );
   const context = useMemo(() => {
     const source = tab?.id;
@@ -212,6 +211,7 @@ export default function Popup() {
           </button>
           {pending && selected && (
             <SelectionDialog
+              settings={settings}
               tabs={selected}
               currentId={tab.id}
               currentTitle={title}

@@ -17,6 +17,10 @@ import changeSnooze from '../utils/snoozes';
 
 function frequency(tab: SnoozedTab) {
   const pattern = tab.recurrencePattern;
+  if (pattern?.type === 'hourly')
+    return pattern.intervalHours === 1
+      ? 'Hourly'
+      : `Every ${pattern.intervalHours} hours`;
   if (pattern?.type === 'weekly' && Array.isArray(pattern.daysOfWeek))
     return pattern.daysOfWeek.map((i) => dayNames[i]?.slice(0, 3)).join(', ');
   if (pattern?.type === 'monthly') return 'Monthly';

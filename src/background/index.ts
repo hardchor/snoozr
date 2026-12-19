@@ -150,35 +150,47 @@ async function processWakes(id?: Trigger) {
   const windows = await chrome.windows.getAll({ windowTypes: ['normal'] });
   if (!windows.length) return;
   const settings = await getSnoozrSettings();
-  const first = unique[0];
   const catchUp =
-    id !== first.id || unique.length > 1 || now - first.wakeTime >= lateAfterMs;
+    unique.length > 1 ||
+    id !== unique[0].id ||
+    now - unique[0].wakeTime >= lateAfterMs;
+  const attempted: SnoozedTab[] = [];
   let opened = 0;
   const notes: string[] = [];
   await unique.reduce(async (pending, tab) => {
     await pending;
-    const result = await wake(tabs, tab, !catchUp && !settings.openInBg);
+    const result = await wake(tabs, tab, {
+      active: !catchUp && !settings.openInBg,
+      settings,
+    });
     tabs = result.tabs;
+    if (result.skipped) return;
+    attempted.push(tab);
     if (result.opened) {
       opened += 1;
       if (tab.note)
         notes.push(`${tab.title?.slice(0, 40) || 'Tab'}: ${tab.note}`);
     }
   }, Promise.resolve());
-  logger.debug('Wake results', { opened, failed: unique.length - opened });
-  if (!opened && unique.length === 1) return;
+  const [first] = attempted;
+  const failed = attempted.length - opened;
+  logger.debug('Wake results', {
+    opened,
+    failed,
+    skipped: unique.length - attempted.length,
+  });
+  if (!first || (!opened && attempted.length === 1)) return;
   const note = first.note ? `\nNote: ${first.note.slice(0, 180)}` : '';
-  const failed = unique.length - opened;
   const summary = `${opened} opened${failed ? `, ${failed} ${failed === 1 ? 'needs' : 'need'} attention` : ''}.`;
   const message =
-    unique.length > 1
+    attempted.length > 1
       ? [summary, ...notes].join('\n').slice(0, 240)
       : `Your ${first.isRecurring ? 'recurring' : 'snoozed'} tab "${first.title}" is now open.${note}`;
   try {
     await chrome.notifications.create({
       type: 'basic',
       iconUrl: 'icons/icon128.png',
-      title: unique.length > 1 ? 'Snoozr' : 'Tab Awakened!',
+      title: attempted.length > 1 ? 'Snoozr' : 'Tab Awakened!',
       message,
     });
   } catch (error) {
