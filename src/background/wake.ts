@@ -9,13 +9,7 @@ import {
 } from '../utils/recurrence';
 import { returnKey } from '../utils/returns';
 import { SnoozrSettings } from '../utils/settings';
-
-export function allocate(ids: Set<number>) {
-  let id = Date.now() * 1000 + Math.floor(Math.random() * 1000);
-  while (ids.has(id)) id += 1;
-  ids.add(id);
-  return id;
-}
+import { allocate, save } from './schedule';
 
 export async function schedule(tab: SnoozedTab) {
   if (tab.wakeStatus) return;
@@ -96,14 +90,26 @@ export async function wake(
   const pending = skipped
     ? remaining
     : [...remaining, { ...occurrence, wakeStatus: 'uncertain' as const }];
-  await chrome.storage.local.set({ snoozedTabs: pending });
+  // A manual wake can still be cancelled. Save the next alarm before
+  // retiring the current one or opening the page.
+  if (nextTab && !automatic) {
+    try {
+      await save(pending, [nextTab], tabs);
+    } catch {
+      throw new Error(
+        'Could not schedule the next repeat. Your original snooze is unchanged. Try again.'
+      );
+    }
+  } else {
+    await chrome.storage.local.set({ snoozedTabs: pending });
+  }
   try {
     await chrome.alarms.clear(`snoozed-tab-${tab.id}`);
   } catch (error) {
     logger.warn('Could not clear wake alarm', { error });
   }
 
-  if (nextTab) await schedule(nextTab);
+  if (nextTab && automatic) await schedule(nextTab);
   if (skipped) return { tabs: remaining, opened: false, skipped };
   let opened = false;
   let source: number | undefined;

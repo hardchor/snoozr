@@ -37,10 +37,11 @@ Public listing. [Support](https://github.com/hardchor/snoozr/issues) · [Homepag
 
 ## Version history
 
-| Version | Date       | Change                                                                        | Store status |
-| ------- | ---------- | ----------------------------------------------------------------------------- | ------------ |
-| 1.12.0  | 2026-12-20 | Regional defaults, preset shortcuts, recurring Repeat, Next startup and Undo. | Draft        |
-| 1.11.0  | 2026-12-20 | Snooze groups and windows. Add Tomorrow night.                                | Draft        |
+| Version | Date       | Change                                                                                                    | Store status |
+| ------- | ---------- | --------------------------------------------------------------------------------------------------------- | ------------ |
+| 1.12.1  | 2026-12-20 | Keep the original repeat if Wake now cannot schedule the next one. Restore blank tabs from older backups. | Draft        |
+| 1.12.0  | 2026-12-20 | Regional defaults, preset shortcuts, recurring Repeat, Next startup and Undo.                             | Submitted    |
+| 1.11.0  | 2026-12-20 | Snooze groups and windows. Add Tomorrow night.                                                            | Draft        |
 
 ## Review notes
 

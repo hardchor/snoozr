@@ -621,6 +621,59 @@ it('rejects stale and expired undo actions', async () => {
   expect(local.snoozedTabs).toHaveLength(2);
 });
 
+it.each(['alarm', 'storage'])(
+  'keeps the original series on manual wake %s failure and retries once',
+  async (failure) => {
+    const { local, api, alarms } = ctx;
+    const original = {
+      ...tab,
+      id: 42,
+      isRecurring: true,
+      recurrencePattern: { type: 'hourly' as const, intervalHours: 1 },
+    };
+    await apply({ type: 'merge', tabs: [original] });
+    const action = { type: 'wake' as const, id: 42 };
+    if (failure === 'alarm')
+      api.alarms.create.mockRejectedValueOnce(Error('quota'));
+    else api.storage.local.set.mockRejectedValueOnce(Error('write failed'));
+    await expect(apply(action)).rejects.toThrow(/schedule the next/i);
+    expect(local.snoozedTabs).toEqual([original]);
+    expect(alarms).toEqual(new Map([['snoozed-tab-42', tab.wakeTime]]));
+    expect(api.tabs.create).not.toHaveBeenCalled();
+    await apply(action);
+    expect(api.tabs.create).toHaveBeenCalledTimes(1);
+    const [next] = local.snoozedTabs;
+    expect(local.snoozedTabs).toEqual([
+      { ...original, id: next.id, wakeTime: now + 2 * hour },
+    ]);
+    expect(alarms).toEqual(
+      new Map([[`snoozed-tab-${next.id}`, next.wakeTime]])
+    );
+  }
+);
+
+it('restores exact legacy blank pages without enabling new blank snoozes', async () => {
+  const { parseBackup, isSnoozableUrl } = await import('../../utils/snoozes');
+  const blank = { ...tab, id: 42, url: 'about:blank' };
+  expect(isSnoozableUrl(blank.url)).toBe(false);
+  expect(parseBackup([blank])).toEqual({ tabs: [blank], skipped: 0 });
+  const backup = parseBackup({
+    snoozedTabs: [
+      blank,
+      { ...tab, id: 43 },
+      { ...blank, url: 'about:blank#x' },
+      { ...blank, url: 'about:settings' },
+      { ...blank, note: 42 },
+    ],
+  });
+  expect(backup).toEqual({ tabs: [blank, { ...tab, id: 43 }], skipped: 3 });
+  await apply({ type: 'replace', tabs: backup.tabs });
+  expect(ctx.local.snoozedTabs).toEqual(backup.tabs);
+  expect(ctx.alarms.get('snoozed-tab-42')).toBe(tab.wakeTime);
+  await apply({ type: 'wake', id: 42 });
+  expect(ctx.api.tabs.create).toHaveBeenCalledWith({ url: 'about:blank' });
+});
+
 it('clears the previous alarm on a startup edit and round trips through backup', async () => {
   const { local, alarms } = ctx;
   await apply(command);

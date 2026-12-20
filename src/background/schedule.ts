@@ -10,7 +10,13 @@ import { NEXT_STARTUP, UndoReceipt } from '../types';
 import { hourlyError } from '../utils/recurrence';
 import { isSnoozableUrl } from '../utils/snoozes';
 import { captureLayout, checkCollection } from './collections';
-import { allocate } from './wake';
+
+export function allocate(ids: Set<number>) {
+  let id = Date.now() * 1000 + Math.floor(Math.random() * 1000);
+  while (ids.has(id)) id += 1;
+  ids.add(id);
+  return id;
+}
 
 export async function save(
   tabs: SnoozedTab[],

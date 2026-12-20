@@ -3,13 +3,14 @@ import { logger } from '../utils/logger';
 import { getReturn } from '../utils/returns';
 import { validTab } from '../utils/snoozes';
 import {
+  allocate,
   requireFuture,
   requireValidHourly,
   save,
   snoozePages,
 } from './schedule';
 import undoSnooze from './undo';
-import { allocate, wake } from './wake';
+import { wake } from './wake';
 
 async function readHistory(): Promise<ReopenedTab[]> {
   const { historyEnabled, reopenedTabs = [] } = await chrome.storage.local.get([

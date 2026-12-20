@@ -61,9 +61,11 @@ export default function ManageSnoozedTabs({
     setStatus(undefined);
     try {
       await action();
-    } catch {
+    } catch (reason) {
       notify(
-        'Could not complete the action. Check the schedule and try again.',
+        reason instanceof Error && reason.message
+          ? reason.message
+          : 'Could not complete the action. Check the schedule and try again.',
         true
       );
     } finally {

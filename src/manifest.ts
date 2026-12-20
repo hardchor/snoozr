@@ -3,7 +3,7 @@ import { ManifestV3Export } from '@crxjs/vite-plugin';
 const manifest: ManifestV3Export = {
   manifest_version: 3,
   name: 'Snoozr',
-  version: '1.12.0',
+  version: '1.12.1',
   description:
     'Snooze a tab and have it reopen later. Choose a time, leave yourself a note, or set a repeating schedule.',
   permissions: ['storage', 'tabs', 'alarms', 'notifications', 'contextMenus'],

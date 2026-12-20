@@ -59,7 +59,8 @@ export function validTab(tab: SnoozedTab) {
     Number.isNaN(new Date(tab.wakeTime).getTime())
   )
     return false;
-  if (!isSnoozableUrl(tab.url)) return false;
+  // Older exports can contain blank pages. Keep new snoozes restricted.
+  if (tab.url !== 'about:blank' && !isSnoozableUrl(tab.url)) return false;
   if (
     [tab.title, tab.note, tab.favicon].some(
       (value) => value !== undefined && typeof value !== 'string'

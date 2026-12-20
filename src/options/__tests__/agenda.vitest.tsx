@@ -72,6 +72,16 @@ it('shows missed pages before the schedule and retries only the chosen page', as
     snooze: { type: 'wake', id: 2 },
   });
 });
+it('shows the worker’s retry guidance when Wake now fails', async () => {
+  const error =
+    'Could not schedule the next repeat. Your original snooze is unchanged. Try again.';
+  sendMessage.mockResolvedValueOnce({ ok: false, error });
+  const button = host.querySelector<HTMLButtonElement>('button.wake')!;
+  await act(async () => button.click());
+  expect(host.querySelector('[role=status]')?.textContent).toContain(error);
+  expect(button.disabled).toBe(false);
+});
+
 it('focuses search with slash and finds matching notes', async () => {
   const search = host.querySelector('input[type=search]')!;
   window.dispatchEvent(new KeyboardEvent('keydown', { key: '/' }));
