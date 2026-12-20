@@ -1,6 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { SnoozedTab } from '../../types';
+import { NEXT_STARTUP, SnoozedTab } from '../../types';
 import { getSnoozrSettings, SnoozrSettings } from '../../utils/settings';
 
 vi.mock('../../utils/settings', () => ({
@@ -158,6 +158,25 @@ describe('Background Script', () => {
         ...weekdaySettings,
         openInBg: true,
       });
+    });
+    it('only releases startup snoozes at profile startup, even before a window exists', async () => {
+      stored = [{ ...a, wakeTime: NEXT_STARTUP }];
+      const windowCreated = registerWindow.mock.calls[0][0];
+      await windowCreated({ type: 'normal' });
+      expect(mockAlarmsCreate).not.toHaveBeenCalled();
+      expect(mockTabsCreate).not.toHaveBeenCalled();
+      getWindows.mockResolvedValueOnce([]);
+      await startupListenerCallback!();
+      expect(stored[0].wakeTime).toBeLessThanOrEqual(Date.now());
+      expect(mockTabsCreate).not.toHaveBeenCalled();
+      await windowCreated({ type: 'normal' });
+      await windowCreated({ type: 'normal' });
+      expect(mockTabsCreate).toHaveBeenCalledTimes(1);
+      expect(mockTabsCreate).toHaveBeenCalledWith({
+        url: a.url,
+        active: false,
+      });
+      expect(stored).toEqual([]);
     });
     it('forgets only this tab’s session data when it closes', async () => {
       await registerRemoved.mock.calls[0][0](43);

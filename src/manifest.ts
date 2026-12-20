@@ -3,12 +3,15 @@ import { ManifestV3Export } from '@crxjs/vite-plugin';
 const manifest: ManifestV3Export = {
   manifest_version: 3,
   name: 'Snoozr',
-  version: '1.11.0',
+  version: '1.12.0',
   description:
     'Snooze a tab and have it reopen later. Choose a time, leave yourself a note, or set a repeating schedule.',
   permissions: ['storage', 'tabs', 'alarms', 'notifications', 'contextMenus'],
   optional_permissions: ['tabGroups'],
   commands: {
+    preset1: { description: 'Snooze with preset shortcut 1' },
+    preset2: { description: 'Snooze with preset shortcut 2' },
+    preset3: { description: 'Snooze with preset shortcut 3' },
     _execute_action: {
       suggested_key: { default: 'Alt+Shift+S', mac: 'MacCtrl+Shift+S' },
     },

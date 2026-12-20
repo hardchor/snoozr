@@ -1,5 +1,9 @@
-import type { SnoozeCommand, SnoozedTab } from '../types';
-
+import {
+  NEXT_STARTUP,
+  RecurrencePattern,
+  SnoozeCommand,
+  SnoozedTab,
+} from '../types';
 import { hourlyError } from './recurrence';
 
 export default async function changeSnooze(command: SnoozeCommand) {
@@ -20,6 +24,30 @@ export function isSnoozableUrl(url?: string): url is string {
   } catch {
     return false;
   }
+}
+
+export function validPattern(p: RecurrencePattern, recurring?: boolean) {
+  if (p.type === 'hourly') return recurring === true && !hourlyError(p);
+  if (
+    !['daily', 'weekdays', 'weekly', 'monthly'].includes(p.type) ||
+    typeof p.time !== 'string' ||
+    !/^([01]\d|2[0-3]):[0-5]\d$/.test(p.time)
+  )
+    return false;
+  if (p.endDate !== undefined && !Number.isFinite(p.endDate)) return false;
+  if (
+    p.daysOfWeek !== undefined &&
+    (!Array.isArray(p.daysOfWeek) ||
+      !p.daysOfWeek.every((d) => Number.isInteger(d) && d >= 0 && d <= 6))
+  )
+    return false;
+  if (p.type === 'weekly' && !p.daysOfWeek?.length) return false;
+  return (
+    p.type !== 'monthly' ||
+    (Number.isInteger(p.dayOfMonth) &&
+      Number(p.dayOfMonth) > 0 &&
+      Number(p.dayOfMonth) <= 31)
+  );
 }
 
 export function validTab(tab: SnoozedTab) {
@@ -79,29 +107,14 @@ export function validTab(tab: SnoozedTab) {
     )
       return false;
   }
-  const p = tab.recurrencePattern;
-  if (!p) return !tab.isRecurring;
-  if (p.type === 'hourly') return tab.isRecurring === true && !hourlyError(p);
   if (
-    !['daily', 'weekdays', 'weekly', 'monthly'].includes(p.type) ||
-    typeof p.time !== 'string' ||
-    !/^([01]\d|2[0-3]):[0-5]\d$/.test(p.time)
+    tab.wakeTime === NEXT_STARTUP &&
+    (tab.isRecurring || tab.recurrencePattern)
   )
     return false;
-  if (p.endDate !== undefined && !Number.isFinite(p.endDate)) return false;
-  if (
-    p.daysOfWeek !== undefined &&
-    (!Array.isArray(p.daysOfWeek) ||
-      !p.daysOfWeek.every((d) => Number.isInteger(d) && d >= 0 && d <= 6))
-  )
-    return false;
-  if (p.type === 'weekly' && !p.daysOfWeek?.length) return false;
-  return (
-    p.type !== 'monthly' ||
-    (Number.isInteger(p.dayOfMonth) &&
-      Number(p.dayOfMonth) > 0 &&
-      Number(p.dayOfMonth) <= 31)
-  );
+  return tab.recurrencePattern
+    ? validPattern(tab.recurrencePattern, tab.isRecurring)
+    : !tab.isRecurring;
 }
 
 export function parseBackup(value: unknown) {

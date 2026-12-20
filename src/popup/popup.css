@@ -155,12 +155,14 @@
 }
 .more-times {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
   padding: 11px 16px 16px;
 }
 .more-times .btn {
-  padding: 0 8px;
+  gap: 4px;
+  padding: 0 2px;
+  font-size: 12px;
 }
 .manager-link {
   display: flex;
@@ -221,7 +223,7 @@
   letter-spacing: -0.035em;
 }
 .schedule-view .form-stack {
-  gap: 14px;
+  gap: 10px;
 }
 .popup-root .snoozr-dialog .modal-box {
   padding: 18px;
@@ -342,4 +344,14 @@
 }
 .popup-root dialog::backdrop {
   overflow: hidden;
+}
+
+.popup-shell:has(.schedule-view) .scope-picker label {
+  min-height: 30px;
+}
+.popup-shell:has(.schedule-view) .scope-picker svg {
+  display: none;
+}
+.popup-shell:has(.schedule-view) .popup-heading {
+  padding-block: 7px;
 }

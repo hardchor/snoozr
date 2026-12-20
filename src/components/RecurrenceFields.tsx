@@ -2,10 +2,10 @@ import React from 'react';
 import { CalendarClock } from 'lucide-react';
 
 import { RecurrencePattern } from '../types';
+import { displayTime } from '../utils/clock';
 import {
   computeWeekdayIndices,
   formatDateInputYMD,
-  formatTimeInputHM,
   getAllDayIndices,
   orderedWeekdayIndices,
 } from '../utils/datetime';
@@ -175,7 +175,9 @@ export default function RecurrenceFields({
           <fieldset>
             <legend className='field-name'>Repeat on</legend>
             <div className='week-grid'>
-              {orderedWeekdayIndices(settings.startOfWeek).map((d) => (
+              {orderedWeekdayIndices(
+                settings.calendarStart ?? settings.startOfWeek
+              ).map((d) => (
                 <button
                   type='button'
                   className='choice'
@@ -218,7 +220,7 @@ export default function RecurrenceFields({
           <p className='next-wake'>
             <CalendarClock size={16} />
             Next: {dayNames[next.getDay()].slice(0, 3)},{' '}
-            {shortDate(next, Date.now())} at {formatTimeInputHM(next)}
+            {shortDate(next, Date.now())} at {displayTime(next, settings.clock)}
           </p>
         )}
       </div>

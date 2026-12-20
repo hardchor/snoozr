@@ -45,6 +45,10 @@ describe('Repeat last snooze shortcut', () => {
         remove,
       },
       storage: {
+        sync: {
+          get: (_key: unknown, cb: (v: object) => void) =>
+            cb({ settings: { preset1: 'later_today', preset2: 'removed' } }),
+        },
         session: {
           get: async () => structuredClone(session),
           set: async (data: object) => Object.assign(session, data),
@@ -70,6 +74,30 @@ describe('Repeat last snooze shortcut', () => {
     vi.unstubAllGlobals();
   });
 
+  it('recomputes a recurring shortcut without copying page data', async () => {
+    const recurrencePattern = { type: 'hourly', intervalHours: 4 };
+    stored.lastSnooze = { recurrencePattern, note: 'private' };
+    await command('repeat-last-snooze', page);
+    expect(stored.snoozedTabs).toMatchObject([
+      {
+        title: page.title,
+        isRecurring: true,
+        recurrencePattern,
+        wakeTime: now + 14400000,
+      },
+    ]);
+    expect(stored.snoozedTabs[0].note).toBeUndefined();
+  });
+  it('ignores disabled bindings, opens the picker for deleted presets and runs one bound preset', async () => {
+    await command('preset3', page);
+    expect(openPicker).not.toHaveBeenCalled();
+    await command('preset2', page);
+    expect(openPicker).toHaveBeenCalledWith(page.id);
+    expect(remove).not.toHaveBeenCalled();
+    await command('preset1', page);
+    expect(stored.snoozedTabs).toMatchObject([{ wakeTime: now + 3600000 }]);
+    expect(remove).toHaveBeenCalledTimes(1);
+  });
   it('restarts a duration on the current page without copying the previous page or note', async () => {
     stored.lastSnooze = {
       delayMs: 1_800_000,
@@ -111,6 +139,7 @@ describe('Repeat last snooze shortcut', () => {
   it.each([
     undefined,
     null,
+    { recurrencePattern: { type: 'daily', time: '13:00', endDate: 1 } },
     { wakeTime: now },
     { wakeTime: now - 60_000 },
     { delayMs: -1 },

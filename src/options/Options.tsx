@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 
 import { Brand, ThemeButton } from '../components/Brand';
+import { ClockContext } from '../utils/clock';
 import { useSchedule } from '../utils/useSchedule';
 import useSettings from '../utils/useSettings';
 import useSnoozePresets from '../utils/useSnoozePresets';
@@ -50,85 +51,94 @@ export default function Options() {
   }, [page]);
 
   return (
-    <div className='manager'>
-      <aside className='sidebar'>
-        <div className='sidebar-heading'>
-          <a href='#tabs' aria-label='Snoozr home'>
-            <Brand />
-          </a>
-          <ThemeButton />
-        </div>
-        <nav aria-label='Snoozr'>
-          {pages.map(({ id, icon: Icon, label }) => (
-            <a
-              href={`#${id}`}
-              key={id}
-              aria-current={page === id ? 'page' : undefined}
-            >
-              <Icon size={18} />
-              {label}
-              {id === 'tabs' && tabs && (
-                <span className='count ml-auto'>{tabs.length}</span>
-              )}
+    <ClockContext.Provider value={settings.clock}>
+      <div className='manager'>
+        <aside className='sidebar'>
+          <div className='sidebar-heading'>
+            <a href='#tabs' aria-label='Snoozr home'>
+              <Brand />
             </a>
-          ))}
-        </nav>
-        <div className='resources'>
-          <a
-            href={`${repository}/discussions/new?category=ideas`}
-            target='_blank'
-            rel='noreferrer'
-          >
-            <MessageSquarePlus size={16} />
-            Suggest a feature
-          </a>
-          <a href={`${repository}/issues/new`} target='_blank' rel='noreferrer'>
-            <CircleHelp size={16} />
-            Report an issue
-          </a>
-          <a href={repository} target='_blank' rel='noreferrer'>
-            <Code2 size={16} />
-            GitHub
-            <span className='hint ml-auto'>
-              v{chrome.runtime.getManifest().version}
-            </span>
-          </a>
-        </div>
-      </aside>
-      <main className='workspace'>
-        {page === 'tabs' && error && (
-          <p role='alert' className='form-error'>
-            Could not load snoozed tabs. Reload this page to try again.
-          </p>
-        )}
-        {page === 'tabs' &&
-          !error &&
-          (tabs && !settingsLoading ? (
-            <ManageSnoozedTabs tabs={tabs} settings={settings} />
-          ) : (
-            <div className='loading-view'>
-              <span className='loading loading-spinner' />
-            </div>
-          ))}
-        {page === 'history' && !settingsLoading && (
-          <TabHistory startOfWeek={settings.startOfWeek} />
-        )}
-        {page === 'presets' && (
-          <SnoozePresetsCard
-            settings={settings}
-            presets={presets}
-            setPresets={setPresets}
-            loading={presetsLoading || settingsLoading}
-          />
-        )}
-        {page === 'settings' && (
-          <SnoozrSettingsCard
-            settings={settings}
-            settingsLoading={settingsLoading}
-            handleSettingsChange={setSettings}
-          />
-        )}
-      </main>
-    </div>
+            <ThemeButton />
+          </div>
+          <nav aria-label='Snoozr'>
+            {pages.map(({ id, icon: Icon, label }) => (
+              <a
+                href={`#${id}`}
+                key={id}
+                aria-current={page === id ? 'page' : undefined}
+              >
+                <Icon size={18} />
+                {label}
+                {id === 'tabs' && tabs && (
+                  <span className='count ml-auto'>{tabs.length}</span>
+                )}
+              </a>
+            ))}
+          </nav>
+          <div className='resources'>
+            <a
+              href={`${repository}/discussions/new?category=ideas`}
+              target='_blank'
+              rel='noreferrer'
+            >
+              <MessageSquarePlus size={16} />
+              Suggest a feature
+            </a>
+            <a
+              href={`${repository}/issues/new`}
+              target='_blank'
+              rel='noreferrer'
+            >
+              <CircleHelp size={16} />
+              Report an issue
+            </a>
+            <a href={repository} target='_blank' rel='noreferrer'>
+              <Code2 size={16} />
+              GitHub
+              <span className='hint ml-auto'>
+                v{chrome.runtime.getManifest().version}
+              </span>
+            </a>
+          </div>
+        </aside>
+        <main className='workspace'>
+          {page === 'tabs' && error && (
+            <p role='alert' className='form-error'>
+              Could not load snoozed tabs. Reload this page to try again.
+            </p>
+          )}
+          {page === 'tabs' &&
+            !error &&
+            (tabs && !settingsLoading ? (
+              <ManageSnoozedTabs tabs={tabs} settings={settings} />
+            ) : (
+              <div className='loading-view'>
+                <span className='loading loading-spinner' />
+              </div>
+            ))}
+          {page === 'history' && !settingsLoading && (
+            <TabHistory
+              startOfWeek={settings.calendarStart ?? settings.startOfWeek}
+            />
+          )}
+          {page === 'presets' && (
+            <SnoozePresetsCard
+              settings={settings}
+              presets={presets}
+              setPresets={setPresets}
+              loading={presetsLoading || settingsLoading}
+            />
+          )}
+          {page === 'settings' && (
+            <SnoozrSettingsCard
+              presets={presets}
+              settings={settings}
+              settingsLoading={settingsLoading}
+              handleSettingsChange={setSettings}
+            />
+          )}
+        </main>
+      </div>
+    </ClockContext.Provider>
   );
 }

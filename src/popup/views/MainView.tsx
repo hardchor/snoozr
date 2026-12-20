@@ -3,18 +3,27 @@ import { Link } from '@tanstack/react-router';
 import { AlarmClockOff, CalendarDays, History, Repeat2 } from 'lucide-react';
 
 import PresetIcon from '../../components/PresetIcon';
-import { RepeatChoice } from '../../types';
-import { formatTimeInputHM } from '../../utils/datetime';
+import { NEXT_STARTUP, RepeatChoice } from '../../types';
+import { Clock, displayTime } from '../../utils/clock';
 import { presetDisplay, shortDate } from '../../utils/display';
 import { calculatePresetWakeTime } from '../../utils/presets';
 import { getLastSnooze, repeatTime } from '../../utils/repeat';
 import { useMinute } from '../../utils/useSchedule';
 import { usePopup } from '../draft';
 
-function repeatLabel(last: RepeatChoice, now: number) {
+function repeatLabel(last: RepeatChoice, now: number, clock: Clock) {
+  if ('recurrencePattern' in last) {
+    const p = last.recurrencePattern;
+    if (p.type === 'hourly')
+      return p.intervalHours === 1
+        ? 'Hourly'
+        : `Every ${p.intervalHours} hours`;
+    return p.type[0].toUpperCase() + p.type.slice(1);
+  }
   if ('wakeTime' in last) {
+    if (last.wakeTime === NEXT_STARTUP) return 'Next startup';
     const date = new Date(last.wakeTime);
-    return `${shortDate(date, now)}, ${formatTimeInputHM(date)}`;
+    return `${shortDate(date, now)}, ${displayTime(date, clock)}`;
   }
   const minutes = last.delayMs / 60000;
   if (minutes < 1) return `${Math.round(minutes * 60)} sec`;
@@ -32,7 +41,7 @@ export default function MainView() {
   useEffect(() => {
     getLastSnooze().then(setLast);
   }, []);
-  const repeat = repeatTime(last, now);
+  const repeat = repeatTime(last, now, settings);
   const options = useMemo(
     () =>
       presets
@@ -120,15 +129,17 @@ export default function MainView() {
               type='button'
               className='quick-action'
               disabled={busy}
-              title={`Use the original page title · ${new Date(repeat).toLocaleString()}`}
+              title={`Use the original page title · ${repeat === NEXT_STARTUP ? 'Next startup' : `${shortDate(new Date(repeat), now)} ${displayTime(new Date(repeat), settings.clock)}`}`}
               onClick={() => {
-                if (!repeatTime(last, Date.now())) setLast(undefined);
+                if (!repeatTime(last, Date.now(), settings)) setLast(undefined);
                 snooze({ ...last, repeatLast: true });
               }}
             >
               <History size={17} />
               <span className='flex-1 text-left'>Repeat last snooze</span>
-              <span className='quick-time'>{repeatLabel(last, now)}</span>
+              <span className='quick-time'>
+                {repeatLabel(last, now, settings.clock)}
+              </span>
             </button>
           )}
         </div>
@@ -139,7 +150,7 @@ export default function MainView() {
             type='button'
             key={preset.id}
             className='quick-action'
-            title={`${title} · ${wake.toLocaleString()}`}
+            title={`${title} · ${settings.clock && settings.clock !== 'auto' ? `${shortDate(wake, now)} ${displayTime(wake, settings.clock)}` : wake.toLocaleString()}`}
             onKeyDown={(event) => {
               if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
               event.preventDefault();
@@ -170,6 +181,15 @@ export default function MainView() {
           <Repeat2 size={17} />
           Recurring
         </Link>
+        <button
+          type='button'
+          className='btn'
+          title='Reopen the next time Chrome starts'
+          disabled={busy}
+          onClick={() => snooze({ wakeTime: NEXT_STARTUP })}
+        >
+          Next startup
+        </button>
       </div>
     </section>
   );

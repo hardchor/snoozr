@@ -4,7 +4,7 @@ import Dialog from '../components/Dialog';
 import { TabFields } from '../components/EditTabMetaModal';
 import OneTimeSnoozeFields from '../components/OneTimeSnoozeFields';
 import RecurrenceFields from '../components/RecurrenceFields';
-import { RecurrencePattern, SnoozedTab } from '../types';
+import { NEXT_STARTUP, RecurrencePattern, SnoozedTab } from '../types';
 import {
   formatDateInputYMD,
   formatTimeInputHM,
@@ -32,7 +32,10 @@ export default function EditSnooze({
     title: tab.title ?? '',
     note: tab.note ?? '',
   });
-  const wake = new Date(tab.wakeTime);
+  const [startup, setStartup] = useState(tab.wakeTime === NEXT_STARTUP);
+  const wake = new Date(
+    tab.wakeTime === NEXT_STARTUP ? Date.now() + 3600000 : tab.wakeTime
+  );
   const original = `${formatDateInputYMD(wake)}T${formatTimeInputHM(wake)}`;
   const [dateTime, setDateTime] = useState(original);
   const [pattern, setPattern] = useState<RecurrencePattern>(
@@ -52,9 +55,10 @@ export default function EditSnooze({
   const result = useNextWake(pattern, settings, anchor);
   const unchanged = tab.isRecurring
     ? pattern === tab.recurrencePattern
-    : dateTime === original;
+    : !startup && tab.wakeTime !== NEXT_STARTUP && dateTime === original;
   const updatedWake = tab.isRecurring ? result.next : parseLocalTime(dateTime);
-  const wakeTime = unchanged ? tab.wakeTime : updatedWake;
+  const timedWake = unchanged ? tab.wakeTime : updatedWake;
+  const wakeTime = startup ? NEXT_STARTUP : timedWake;
   const valid = wakeTime !== undefined && wakeTime > now;
   async function save() {
     if (!valid || busy) return;
@@ -95,6 +99,17 @@ export default function EditSnooze({
         }}
       >
         <TabFields details={details} onChange={setDetails} />
+        {!tab.isRecurring && (
+          <label className='flex items-center gap-2'>
+            <input
+              type='checkbox'
+              className='checkbox'
+              checked={startup}
+              onChange={(e) => setStartup(e.target.checked)}
+            />
+            Next startup
+          </label>
+        )}
         {tab.isRecurring ? (
           <RecurrenceFields
             settings={settings}
@@ -103,11 +118,13 @@ export default function EditSnooze({
             result={unchanged ? { next: tab.wakeTime } : result}
           />
         ) : (
-          <OneTimeSnoozeFields
-            value={dateTime}
-            onChange={setDateTime}
-            startOfWeek={settings.startOfWeek}
-          />
+          !startup && (
+            <OneTimeSnoozeFields
+              value={dateTime}
+              onChange={setDateTime}
+              startOfWeek={settings.calendarStart ?? settings.startOfWeek}
+            />
+          )
         )}
         {((!valid && !result.error && !dateTime.startsWith('T')) || error) && (
           <p role='alert' className='form-error'>

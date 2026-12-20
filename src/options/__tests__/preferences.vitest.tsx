@@ -23,6 +23,7 @@ beforeEach(async () => {
     const [settings, save, loading] = useSettings();
     return (
       <SnoozrSettingsCard
+        presets={DEFAULT_SNOOZE_PRESETS}
         settings={settings}
         handleSettingsChange={save}
         settingsLoading={loading}

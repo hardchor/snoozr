@@ -62,7 +62,17 @@ export interface ReopenedTab {
   openedAt: number;
 }
 
-export type RepeatChoice = { delayMs: number } | { wakeTime: number };
+// Reserved upper bound, sorted after every timed snooze. Never schedule an alarm for it.
+export const NEXT_STARTUP = 8640000000000000;
+export interface UndoReceipt {
+  token: string;
+  expires: number;
+  ids: number[];
+}
+export type RepeatChoice =
+  | { recurrencePattern: RecurrencePattern }
+  | { delayMs: number }
+  | { wakeTime: number };
 
 export interface SnoozeSource {
   source: number;
@@ -79,6 +89,7 @@ export type SnoozeCommand =
     }
   | { type: 'postpone'; source: number; id: number }
   | { type: 'setHistory'; enabled: boolean }
+  | { type: 'undo'; token: string }
   | { type: 'clearHistory' }
   | { type: 'resnooze'; id: number; wakeTime: number }
   | { type: 'delete' | 'wake'; id: number }

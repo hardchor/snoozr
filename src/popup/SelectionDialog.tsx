@@ -2,7 +2,8 @@ import React from 'react';
 import { Clock3 } from 'lucide-react';
 
 import Dialog from '../components/Dialog';
-import { formatTimeInputHM } from '../utils/datetime';
+import { NEXT_STARTUP } from '../types';
+import { displayTime } from '../utils/clock';
 import { calendarDay, shortDate } from '../utils/display';
 import { SnoozrSettings } from '../utils/settings';
 import { isSnoozableUrl } from '../utils/snoozes';
@@ -39,6 +40,11 @@ export default function SelectionDialog({
   const now = useMinute();
   const wake = planWake(plan, now, settings);
   const day = wake && calendarDay(new Date(wake), now);
+  const when =
+    wake &&
+    (wake === NEXT_STARTUP
+      ? 'Next startup'
+      : `${day === 'Today' || day === 'Tomorrow' ? day : shortDate(new Date(wake), now)}, ${displayTime(new Date(wake), settings.clock)}`);
   const current = tabs.filter((t) => t.id === currentId);
   const supported = tabs.every(canSave);
   if (scope === 'window' || scope === 'group') {
@@ -52,10 +58,7 @@ export default function SelectionDialog({
           <p className='next-wake'>
             {tabs.length} {tabs.length === 1 ? 'tab' : 'tabs'} ·{' '}
             {plan.recurrencePattern ? 'First return ' : ''}
-            {day === 'Today' || day === 'Tomorrow'
-              ? day
-              : shortDate(new Date(wake), now)}
-            , {formatTimeInputHM(new Date(wake))}
+            {when}
           </p>
         )}
         {(!supported || !wake) && (
@@ -100,9 +103,7 @@ export default function SelectionDialog({
       {wake ? (
         <p className='next-wake'>
           <Clock3 size={15} />
-          {plan.recurrencePattern ? 'First return' : 'Reopen'}{' '}
-          {shortDate(new Date(wake), now)} at{' '}
-          {formatTimeInputHM(new Date(wake))}
+          {plan.recurrencePattern ? 'First return' : 'Reopen'} {when}
         </p>
       ) : (
         <p className='form-error' role='alert'>

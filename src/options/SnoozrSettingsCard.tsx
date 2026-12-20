@@ -3,17 +3,20 @@ import { ArrowUpRight, Check, Moon, Sunrise } from 'lucide-react';
 
 import TimeField from '../components/TimeField';
 import { dayNames } from '../utils/display';
+import { buildPresetTitle, SnoozePreset } from '../utils/presets';
 import { SnoozrSettings } from '../utils/settings';
 
 const shortcutsUrl = 'chrome://extensions/shortcuts';
 
 interface Props {
+  presets: SnoozePreset[];
   settings: SnoozrSettings;
   settingsLoading: boolean;
   handleSettingsChange: (change: Partial<SnoozrSettings>) => Promise<void>;
 }
 
 export default function SnoozrSettingsCard({
+  presets,
   settings,
   settingsLoading,
   handleSettingsChange,
@@ -73,6 +76,24 @@ export default function SnoozrSettingsCard({
       </div>
       <div className='setting-item'>
         <div>
+          <h2>Time format</h2>
+          <p>Use your region’s clock or choose your own.</p>
+        </div>
+        <select
+          aria-label='Time format'
+          className='select'
+          value={settings.clock ?? 'auto'}
+          onChange={(e) =>
+            change({ clock: e.target.value as SnoozrSettings['clock'] })
+          }
+        >
+          <option value='auto'>Automatic</option>
+          <option value='12'>12-hour (AM/PM)</option>
+          <option value='24'>24-hour</option>
+        </select>
+      </div>
+      <div className='setting-item'>
+        <div>
           <h2>Daily schedule</h2>
           <p>Presets use these times for mornings and evenings.</p>
         </div>
@@ -104,30 +125,61 @@ export default function SnoozrSettingsCard({
           </p>
         </div>
         <div className='setting-pair'>
-          {(['startOfWeek', 'startOfWeekend'] as const).map((key) => (
-            <label key={key} className='field'>
-              {key === 'startOfWeek' ? 'Week starts' : 'Weekend starts'}
-              <select
-                className='select'
-                value={settings[key]}
-                onChange={(e) => change({ [key]: Number(e.target.value) })}
-              >
-                {dayNames.map((day, i) => (
-                  <option key={day} value={i}>
-                    {day}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ))}
+          {(['startOfWeek', 'startOfWeekend', 'calendarStart'] as const).map(
+            (key) => (
+              <label key={key} className='field'>
+                {
+                  {
+                    startOfWeek: 'Workweek starts',
+                    startOfWeekend: 'Weekend starts',
+                    calendarStart: 'Calendar starts',
+                  }[key]
+                }
+                <select
+                  className='select'
+                  value={settings[key]}
+                  onChange={(e) => change({ [key]: Number(e.target.value) })}
+                >
+                  {dayNames.map((day, i) => (
+                    <option key={day} value={i}>
+                      {day}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )
+          )}
         </div>
       </div>
       <div className='setting-item'>
         <div>
           <h2>Keyboard shortcuts</h2>
-          <p>Choose shortcuts to open Snoozr and repeat your last snooze.</p>
+          <p>Pick presets here, then assign keys in Chrome.</p>
         </div>
         <div>
+          {(['preset1', 'preset2', 'preset3'] as const).map((slot, i) => (
+            <label className='field mb-3' key={slot}>
+              Preset shortcut {i + 1}
+              <select
+                className='select'
+                value={settings[slot] ?? ''}
+                onChange={(e) => change({ [slot]: e.target.value })}
+              >
+                <option value=''>Off</option>
+                {settings[slot] &&
+                  !presets.some((p) => p.id === settings[slot]) && (
+                    <option disabled value={settings[slot]}>
+                      Preset unavailable
+                    </option>
+                  )}
+                {presets.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {buildPresetTitle(p, settings)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))}
           <button
             type='button'
             className='btn'

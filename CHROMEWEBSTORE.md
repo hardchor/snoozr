@@ -12,7 +12,7 @@ Snooze a tab and have it reopen later. Choose a time, leave yourself a note, or 
 
 ## Graphics and assets
 
-[Store artwork and filenames](store/README.md): 128 × 128 icon, 440 × 280 and 1400 × 560 tiles, five 1280 × 800 screenshots. The icon, tiles and manager view remain current. Refresh popup screenshots 1–4 to show the tab selector before submitting.
+[Store artwork and filenames](store/README.md): 128 × 128 icon, 440 × 280 and 1400 × 560 tiles, five 1280 × 800 screenshots. Screenshots 1–4 show the 1.12.0 popup and selection dialog.
 
 ## Permissions
 
@@ -37,10 +37,13 @@ Public listing. [Support](https://github.com/hardchor/snoozr/issues) · [Homepag
 
 ## Version history
 
-| Version | Date       | Change                                         | Store status |
-| ------- | ---------- | ---------------------------------------------- | ------------ |
-| 1.11.0  | 2026-12-20 | Snooze groups and windows. Add Tomorrow night. | Draft        |
+| Version | Date       | Change                                                                        | Store status |
+| ------- | ---------- | ----------------------------------------------------------------------------- | ------------ |
+| 1.12.0  | 2026-12-20 | Regional defaults, preset shortcuts, recurring Repeat, Next startup and Undo. | Draft        |
+| 1.11.0  | 2026-12-20 | Snooze groups and windows. Add Tomorrow night.                                | Draft        |
 
 ## Review notes
+
+Choose Next startup and restart Chrome to reopen a page. For Undo, snooze a tab for an hour, then reopen Snoozr within a minute and choose Undo.
 
 Test with a normal window containing two grouped pages. Choose Window, pick a time, and confirm. Allow group access if asked. The window closes, even if it is the last one. A due window returns when Chrome next has a normal window open. Only page addresses reopen, not unsaved form contents.

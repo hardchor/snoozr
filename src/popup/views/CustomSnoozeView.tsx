@@ -3,11 +3,8 @@ import { Link } from '@tanstack/react-router';
 import { ArrowLeft } from 'lucide-react';
 
 import OneTimeSnoozeFields from '../../components/OneTimeSnoozeFields';
-import {
-  formatDateInputYMD,
-  formatTimeInputHM,
-  parseLocalTime,
-} from '../../utils/datetime';
+import { displayTime } from '../../utils/clock';
+import { formatDateInputYMD, parseLocalTime } from '../../utils/datetime';
 import { dayNames, shortDate } from '../../utils/display';
 import { useMinute } from '../../utils/useSchedule';
 import { usePopup } from '../draft';
@@ -27,7 +24,7 @@ export default function CustomSnoozeView() {
     caption =
       wake <= now
         ? 'Choose a future time'
-        : `Snooze until ${dayNames[date.getDay()].slice(0, 3)}, ${shortDate(date, now)} at ${formatTimeInputHM(date)}`;
+        : `Snooze until ${dayNames[date.getDay()].slice(0, 3)}, ${shortDate(date, now)} at ${displayTime(date, settings.clock)}`;
   } else if (!value.startsWith('T')) caption = 'This time doesn’t exist here';
 
   return (
@@ -47,7 +44,7 @@ export default function CustomSnoozeView() {
         <OneTimeSnoozeFields
           value={value}
           onChange={setValue}
-          startOfWeek={settings.startOfWeek}
+          startOfWeek={settings.calendarStart ?? settings.startOfWeek}
         />
         <button
           className='btn btn-primary w-full'

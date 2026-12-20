@@ -8,6 +8,10 @@ Keep the tabs you’re working on. Snooze the ones you’re keeping open as remi
 
 Open Snoozr and choose one tab, selected tabs, a tab group or the entire window. Pick a time like Tomorrow night, or set your own. A snoozed window closes and returns as a separate window.
 
+Want a clean start tomorrow? Choose Next startup to bring a page back when you restart Chrome. Snoozed the wrong tab? Reopen Snoozr within a minute and choose Undo.
+
+Repeat your last schedule on another page, including recurring reminders. Assign keyboard shortcuts to up to three favorite presets in Settings.
+
 Search snoozed tabs by title, site or note. Change the time or choose Wake now to bring a page back early. If it comes back while you’re busy, choose Not now for another hour.
 
 Chrome notifications can include your notes. If several tabs are due, you get one notification for the group. If Chrome is closed, Snoozr reopens those tabs in the background when you return. Your current tab stays active.

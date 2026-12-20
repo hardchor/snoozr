@@ -103,6 +103,7 @@ beforeEach(async () => {
       sync: {
         get: (_: unknown, cb: (v: object) => void) =>
           cb({
+            settings: { clock: '24' },
             snoozePresets: [
               ...DEFAULT_SNOOZE_PRESETS,
               {
@@ -154,7 +155,7 @@ it('sends the displayed Saturday 09:00 preset to the worker', async () => {
   );
   const wake = new Date(2026, 11, 12, 9);
   expect(button?.textContent).toContain('09:00');
-  expect(button?.title).toContain(wake.toLocaleString());
+  expect(button?.title).toContain('Dec 12 09:00');
   vi.setSystemTime(new Date(2026, 11, 12, 8, 59, 59));
   await act(async () => button?.click());
   expect(stored[0].wakeTime).toBe(wake.getTime());
@@ -558,4 +559,21 @@ it('does not snooze a group without permission and keeps This tab one click', as
     { wakeTime: new Date(2026, 11, 13, 18).getTime() },
   ]);
   expect(request).toHaveBeenCalledOnce();
+});
+
+it('repeats a series on this page, not the previous title or note', async () => {
+  const recurrencePattern = { type: 'weekly', daysOfWeek: [1], time: '14:30' };
+  lastSnooze = { recurrencePattern, note: 'private' };
+  await reopenPopup();
+  await click('Repeat last snooze');
+  expect(stored).toMatchObject([
+    {
+      title: page.title,
+      url: page.url,
+      isRecurring: true,
+      recurrencePattern,
+      wakeTime: new Date(2026, 11, 14, 14, 30).getTime(),
+    },
+  ]);
+  expect(stored[0].note).toBeUndefined();
 });

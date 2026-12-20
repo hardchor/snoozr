@@ -1,4 +1,4 @@
-import { ReopenedTab, SnoozeCommand, SnoozedTab } from '../types';
+import { NEXT_STARTUP, ReopenedTab, SnoozeCommand, SnoozedTab } from '../types';
 import { logger } from '../utils/logger';
 import { getReturn } from '../utils/returns';
 import { validTab } from '../utils/snoozes';
@@ -8,6 +8,7 @@ import {
   save,
   snoozePages,
 } from './schedule';
+import undoSnooze from './undo';
 import { allocate, wake } from './wake';
 
 async function readHistory(): Promise<ReopenedTab[]> {
@@ -34,6 +35,10 @@ export default async function applyCommand(command: SnoozeCommand) {
   const { snoozedTabs: tabs = [] } = (await chrome.storage.local.get(
     'snoozedTabs'
   )) as { snoozedTabs?: SnoozedTab[] };
+  if (command.type === 'undo') {
+    await undoSnooze(tabs, command.token);
+    return;
+  }
   if (command.type === 'create' || command.type === 'batch') {
     await snoozePages(
       tabs,
@@ -99,6 +104,7 @@ export default async function applyCommand(command: SnoozeCommand) {
     try {
       await save([...tabs, tab], [tab], tabs, {
         lastSnooze: { wakeTime },
+        undo: null,
         reopenedTabs: reopenedTabs.filter((t) => t.id !== command.id),
       });
     } catch (error) {
@@ -126,7 +132,9 @@ export default async function applyCommand(command: SnoozeCommand) {
       return tab;
     });
     const replace = command.type === 'replace';
-    await save(replace ? added : [...tabs, ...added], added, tabs);
+    await save(replace ? added : [...tabs, ...added], added, tabs, {
+      undo: null,
+    });
     if (replace)
       await Promise.all(
         tabs.map((tab) => chrome.alarms.clear(`snoozed-tab-${tab.id}`))
@@ -148,8 +156,13 @@ export default async function applyCommand(command: SnoozeCommand) {
     await save(
       tabs.map((t) => (t.id === current.id ? updated : t)),
       [updated],
-      tabs
+      tabs,
+      { undo: null }
     );
+    if (updated.wakeTime === NEXT_STARTUP && current.wakeTime !== NEXT_STARTUP)
+      await chrome.alarms
+        .clear(`snoozed-tab-${current.id}`)
+        .catch(() => logger.warn('Could not clear previous alarm'));
     return;
   }
   if (command.type === 'wake') {
