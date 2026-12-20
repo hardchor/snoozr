@@ -1,3 +1,4 @@
+import { displayHM } from './clock';
 import { isSameDate } from './datetime';
 import { SnoozrSettings } from './settings';
 
@@ -254,8 +255,8 @@ export function buildPresetTitle(
   }
 
   const replacements: Record<string, string | number> = {
-    endOfDay: settings.endOfDay,
-    startOfDay: settings.startOfDay,
+    endOfDay: displayHM(settings.endOfDay, settings.clock),
+    startOfDay: displayHM(settings.startOfDay, settings.clock),
     startOfWeekendName: dayNames[settings.startOfWeekend],
     startOfWeekName: dayNames[settings.startOfWeek],
     hours: preset.relative?.hours ?? '',

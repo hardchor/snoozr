@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-import { ReopenedTab, RepeatChoice, SnoozedTab } from '../../types';
+import {
+  NEXT_STARTUP,
+  ReopenedTab,
+  RepeatChoice,
+  SnoozedTab,
+  UndoReceipt,
+} from '../../types';
 
 const hour = 3600000;
 const now = new Date(2026, 4, 4, 10).getTime();
@@ -28,6 +34,7 @@ function storage<T extends object>(data: T) {
 function browser() {
   const local: {
     snoozedTabs: SnoozedTab[];
+    undo?: UndoReceipt;
     lastSnooze?: RepeatChoice | null;
     historyEnabled?: boolean;
     reopenedTabs?: ReopenedTab[];
@@ -107,7 +114,7 @@ it('retries only the close after a committed save, even across a worker restart'
   expect(local.snoozedTabs).toHaveLength(2);
 });
 
-it('stores timing only on successful saves and never repeats a series', async () => {
+it('stores timing only on successful saves including the recurrence pattern', async () => {
   const { api, local, alarms, pages } = ctx;
   await apply(command);
   expect(local.lastSnooze).toEqual({ delayMs: hour });
@@ -129,7 +136,9 @@ it('stores timing only on successful saves and never repeats a series', async ()
       recurrencePattern: { type: 'daily', time: '11:00' },
     },
   });
-  expect(local.lastSnooze).toBeNull();
+  expect(local.lastSnooze).toEqual({
+    recurrencePattern: { type: 'daily', time: '11:00' },
+  });
 });
 
 const batch = {
@@ -564,4 +573,69 @@ it('snoozes a group without touching its pinned neighbor', async () => {
     group,
   });
   expect([...ctx.pages.keys()]).toEqual([7]);
+});
+
+it('undoes a series once without advancing it or writing history', async () => {
+  const { local, alarms, api } = ctx;
+  local.historyEnabled = true;
+  await apply({
+    type: 'create',
+    source: 7,
+    tab: {
+      ...tab,
+      isRecurring: true,
+      recurrencePattern: { type: 'daily', time: '11:00' },
+    },
+  });
+  const undo = { type: 'undo' as const, token: local.undo!.token };
+  await apply(undo);
+  await expect(apply(undo)).rejects.toThrow();
+  expect(api.tabs.create).toHaveBeenCalledTimes(1);
+  expect(local.snoozedTabs).toEqual([]);
+  expect(alarms.size).toBe(0);
+  expect(local.reopenedTabs).toBeUndefined();
+});
+it('undo skips an unclosed original and creates no startup alarms', async () => {
+  const { local, alarms, api } = ctx;
+  api.tabs.remove.mockRejectedValueOnce(Error('busy'));
+  await apply({
+    type: 'create',
+    source: 7,
+    tab: { ...tab, wakeTime: NEXT_STARTUP },
+  });
+  expect(alarms.size).toBe(0);
+  await apply({ type: 'undo', token: local.undo!.token });
+  expect(api.tabs.create).not.toHaveBeenCalled();
+  expect(local.snoozedTabs).toEqual([]);
+});
+it('rejects stale and expired undo actions', async () => {
+  const { local } = ctx;
+  await apply(command);
+  const { token } = local.undo!;
+  await apply({ ...command, source: 8 });
+  await expect(apply({ type: 'undo', token })).rejects.toThrow();
+  vi.advanceTimersByTime(61000);
+  await expect(
+    apply({ type: 'undo', token: local.undo!.token })
+  ).rejects.toThrow();
+  expect(local.snoozedTabs).toHaveLength(2);
+});
+
+it('clears the previous alarm on a startup edit and round trips through backup', async () => {
+  const { local, alarms } = ctx;
+  await apply(command);
+  const { id } = local.snoozedTabs[0];
+  await apply({ type: 'edit', id, wakeTime: NEXT_STARTUP });
+  expect(alarms.size).toBe(0);
+  const { parseBackup } = await import('../../utils/snoozes');
+  const backup = parseBackup(structuredClone(local));
+  await apply({ type: 'replace', tabs: backup.tabs });
+  expect(alarms.size).toBe(0);
+  expect(local.snoozedTabs).toMatchObject([{ wakeTime: NEXT_STARTUP }]);
+  await apply({
+    type: 'edit',
+    id: local.snoozedTabs[0].id,
+    wakeTime: now + hour,
+  });
+  expect([...alarms.values()]).toEqual([now + hour]);
 });

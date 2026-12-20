@@ -6,6 +6,7 @@ import type {
   SnoozeSource,
 } from '../types';
 
+import { NEXT_STARTUP, UndoReceipt } from '../types';
 import { hourlyError } from '../utils/recurrence';
 import { isSnoozableUrl } from '../utils/snoozes';
 import { captureLayout, checkCollection } from './collections';
@@ -16,6 +17,7 @@ export async function save(
   changes: SnoozedTab[],
   previous: SnoozedTab[],
   metadata: {
+    undo?: UndoReceipt | null;
     lastSnooze?: RepeatChoice | null;
     reopenedTabs?: ReopenedTab[];
   } = {}
@@ -25,7 +27,7 @@ export async function save(
     // Schedule before committing. Alarm callbacks run behind this command.
     await changes.reduce(async (pending, tab) => {
       await pending;
-      if (tab.wakeStatus) return;
+      if (tab.wakeStatus || tab.wakeTime === NEXT_STARTUP) return;
       attempted.push(tab);
       await chrome.alarms.create(`snoozed-tab-${tab.id}`, {
         when: tab.wakeTime,
@@ -37,7 +39,8 @@ export async function save(
       attempted.map(async (tab) => {
         const old = previous.find((t) => t.id === tab.id);
         const name = `snoozed-tab-${tab.id}`;
-        if (old) await chrome.alarms.create(name, { when: old.wakeTime });
+        if (old && old.wakeTime !== NEXT_STARTUP && !old.wakeStatus)
+          await chrome.alarms.create(name, { when: old.wakeTime });
         else await chrome.alarms.clear(name);
       })
     );
@@ -58,6 +61,8 @@ async function checkPage(source: number, url?: string) {
 
 export function requireValidHourly(tab: SnoozeSource['tab']) {
   const pattern = tab.recurrencePattern;
+  if (tab.wakeTime === NEXT_STARTUP && (pattern || tab.isRecurring))
+    throw new Error('Choose a time for recurring snoozes.');
   if (pattern?.type === 'hourly' && (!tab.isRecurring || hourlyError(pattern)))
     throw new Error('Invalid hourly schedule.');
 }
@@ -210,13 +215,21 @@ export async function snoozePages(
   });
   if (added.length) {
     let lastSnooze: RepeatChoice | null = { wakeTime: first.wakeTime };
-    if (first.isRecurring) lastSnooze = null;
+    if (first.isRecurring)
+      lastSnooze = first.recurrencePattern
+        ? { recurrencePattern: first.recurrencePattern }
+        : null;
     else if (delayMs) lastSnooze = { delayMs };
     try {
       // A staged receipt counts only if the matching save also commits.
       await chrome.storage.session.set(receipts);
       await save([...tabs, ...added], added, tabs, {
         lastSnooze,
+        undo: {
+          token: crypto.randomUUID(),
+          expires: now + 60000,
+          ids: added.map((t) => t.id),
+        },
         ...(reopenedTabs && { reopenedTabs }),
       });
     } catch {

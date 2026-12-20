@@ -1,6 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SnoozePreset } from '../presets';
-import type { SnoozrSettings } from '../settings';
 
 import {
   buildPresetTitle,
@@ -8,7 +6,9 @@ import {
   DEFAULT_SNOOZE_PRESETS,
   getSnoozePresets,
   setSnoozePresets,
+  SnoozePreset,
 } from '../presets';
+import { SnoozrSettings } from '../settings';
 
 // Minimal chrome mock for storage.sync
 global.chrome = {
@@ -27,6 +27,7 @@ describe('presets utils', () => {
   });
 
   const baseSettings: SnoozrSettings = {
+    clock: '24',
     startOfDay: '10:00',
     endOfDay: '20:00',
     startOfWeek: 1,

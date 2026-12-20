@@ -3,7 +3,6 @@ import type { RecurrencePattern, ReopenedTab, RepeatChoice } from '../types';
 import type { SnoozePreset } from '../utils/presets';
 import type { SnoozrSettings } from '../utils/settings';
 
-import { nextOccurrence } from '../utils/recurrence';
 import { repeatTime } from '../utils/repeat';
 import { getReturn } from '../utils/returns';
 import { getCurrentTab } from '../utils/tabs';
@@ -53,11 +52,15 @@ export function planWake(
   now: number,
   settings: SnoozrSettings
 ) {
+  // Keep the confirmed calendar preview. A repeated series or a fresh
+  // interval instead starts from the instant the user confirms.
   const pattern = plan.recurrencePattern;
-  // An unrestricted timer starts on confirmation, including a batch.
-  if (pattern?.type === 'hourly' && !pattern.activeHours)
-    return nextOccurrence(pattern, new Date(now), settings);
-  return repeatTime(plan, now);
+  if (
+    'wakeTime' in plan &&
+    !(pattern?.type === 'hourly' && !pattern.activeHours)
+  )
+    return repeatTime({ wakeTime: plan.wakeTime }, now, settings);
+  return repeatTime(plan, now, settings);
 }
 
 interface PopupState {

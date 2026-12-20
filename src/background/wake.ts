@@ -57,6 +57,7 @@ export async function wake(
   tabs: SnoozedTab[],
   tab: SnoozedTab,
   automatic?: {
+    undo?: boolean;
     collections?: RestoreCollections;
     active: boolean;
     settings: SnoozrSettings;
@@ -121,7 +122,7 @@ export async function wake(
   }
   if (!opened) remaining.push({ ...occurrence, wakeStatus: 'failed' });
   await chrome.storage.local.set({ snoozedTabs: remaining });
-  if (opened && source !== undefined && tab.url) {
+  if (!automatic?.undo && opened && source !== undefined && tab.url) {
     const { id, url, title, note } = tab;
     await recordReturn(source, { id, url, title, note, openedAt: Date.now() });
   }

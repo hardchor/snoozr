@@ -38,14 +38,18 @@ If Chrome misses one or more returns, Snoozr opens the page once in the backgrou
 
 ## Reuse a time
 
-**Repeat last snooze** uses the current page’s title and URL. It never copies a note. A delay starts again when you click. A fixed date works until it passes. If the last choice was recurring or has expired, the shortcut opens Snoozr so you can pick a new time.
+**Repeat last snooze** uses the current page’s title and URL. It never copies a note. A delay starts again when you click. A fixed date works until it passes. For a recurring snooze, Repeat finds the next valid time for the new page. If the schedule has expired, the shortcut opens the picker.
+
+**Next startup** reopens pages when you restart Chrome. Opening another window doesn’t count. **Undo** in the popup or Snoozed tabs restores the last batch for up to one minute, including a whole window.
+
+**Settings** follows your regional clock, calendar and weekend by default. Change the time format or choose a separate start for the calendar, workweek and weekend.
 
 | Action                   | Mac             | Other platforms |
 | ------------------------ | --------------- | --------------- |
 | Open Snoozr              | Control+Shift+S | Alt+Shift+S     |
 | Repeat on the active tab | Control+Shift+R | Alt+Shift+R     |
 
-Change these defaults in **Settings → Configure shortcuts**.
+In **Settings**, choose up to three presets. Use **Configure shortcuts** to assign their keys or change the defaults above. Choose **Off** to disable a preset shortcut.
 
 Select tabs in Chrome, then open Snoozr. Choose **This tab**, **Selected**, **Group** or **Window**. Pick a time and confirm the group, window or selection. Title and note edits apply only to the current tab.
 

@@ -1,4 +1,4 @@
-import { SnoozedTab } from '../types';
+import { NEXT_STARTUP, SnoozedTab } from '../types';
 import { logger, setDebugLoggingPreference } from '../utils/logger';
 import { returnKey } from '../utils/returns';
 import { getSnoozrSettings } from '../utils/settings';
@@ -132,12 +132,24 @@ async function repair(tabs: SnoozedTab[]) {
   );
 }
 
-type Trigger = number | 'activity' | undefined;
+type Trigger = 'startup' | number | 'activity' | undefined;
 async function processWakes(id?: Trigger) {
   const data = await chrome.storage.local.get('snoozedTabs');
   let tabs: SnoozedTab[] = data.snoozedTabs || [];
   const now = Date.now();
-  const scheduled = tabs.filter((t) => !t.wakeStatus);
+  // Persist the handoff even if the first normal window hasn't opened yet.
+  if (
+    id === 'startup' &&
+    tabs.some((t) => !t.wakeStatus && t.wakeTime === NEXT_STARTUP)
+  ) {
+    tabs = tabs.map((t) =>
+      !t.wakeStatus && t.wakeTime === NEXT_STARTUP ? { ...t, wakeTime: now } : t
+    );
+    await chrome.storage.local.set({ snoozedTabs: tabs });
+  }
+  const scheduled = tabs.filter(
+    (t) => !t.wakeStatus && t.wakeTime !== NEXT_STARTUP
+  );
   const cutoff = id === 'activity' ? now - lateAfterMs : now;
   const due = scheduled.filter((t) => t.wakeTime <= cutoff);
   if (due.length)
@@ -146,7 +158,8 @@ async function processWakes(id?: Trigger) {
       count: due.length,
     });
   const unique = Array.from(new Map(due.map((t) => [t.id, t])).values());
-  if (id === undefined) await repair(scheduled.filter((t) => t.wakeTime > now));
+  if (id === undefined || id === 'startup')
+    await repair(scheduled.filter((t) => t.wakeTime > now));
   if (!unique.length) return;
   const windows = await chrome.windows.getAll({ windowTypes: ['normal'] });
   if (!windows.length) return;
@@ -216,7 +229,7 @@ chrome.alarms.onAlarm.addListener((alarm) => {
     enqueueWakes(Number(alarm.name.slice('snoozed-tab-'.length)));
   }
 });
-chrome.runtime.onStartup.addListener(() => enqueueWakes());
+chrome.runtime.onStartup.addListener(() => enqueueWakes('startup'));
 
 chrome.windows.onCreated.addListener((win) =>
   win.type === 'normal' ? enqueueWakes() : undefined
@@ -231,7 +244,11 @@ chrome.runtime.onInstalled.addListener(() => {
 // without consuming that event or overriding its foreground preference.
 addTaskToQueue(async () => {
   const { snoozedTabs = [] } = await chrome.storage.local.get('snoozedTabs');
-  await repair(snoozedTabs.filter((tab: SnoozedTab) => !tab.wakeStatus));
+  await repair(
+    snoozedTabs.filter(
+      (tab: SnoozedTab) => !tab.wakeStatus && tab.wakeTime !== NEXT_STARTUP
+    )
+  );
 }).catch((error) => logger.error('Alarm repair failed', { error }));
 
 // Some Chromium profiles miss alarms while the browser is running.

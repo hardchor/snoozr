@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import { calendarDay, presetDisplay } from '../display';
 import { DEFAULT_SNOOZE_PRESETS } from '../presets';
-import { DEFAULT_SETTINGS } from '../settings';
+import { DEFAULT_SETTINGS as defaults } from '../settings';
 
+const DEFAULT_SETTINGS = { ...defaults, clock: '24' as const };
 describe('wake labels', () => {
   const now = new Date(2026, 11, 14, 19).getTime();
   it('uses the actual wake day for the evening preset after hours', () => {

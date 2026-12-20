@@ -10,8 +10,9 @@ import {
 } from 'lucide-react';
 
 import Favicon from '../components/Favicon';
-import { SnoozedTab } from '../types';
-import { calculateTimeLeft, formatTimeInputHM } from '../utils/datetime';
+import { NEXT_STARTUP, SnoozedTab } from '../types';
+import { ClockContext, displayTime } from '../utils/clock';
+import { calculateTimeLeft } from '../utils/datetime';
 import { dayNames, shortDate, siteName } from '../utils/display';
 import changeSnooze from '../utils/snoozes';
 
@@ -48,6 +49,9 @@ export default function AgendaRow({
 }: Props) {
   const title = tab.title || tab.url || 'Untitled tab';
   const time = new Date(tab.wakeTime);
+  const clock = React.useContext(ClockContext);
+  const startup = tab.wakeTime === NEXT_STARTUP;
+  const label = startup ? 'Startup' : displayTime(time, clock);
   const left = calculateTimeLeft(tab.wakeTime, now);
   const due = left === 'Now' ? 'Due now' : `in ${left}`;
   const retry = Boolean(tab.wakeStatus);
@@ -59,20 +63,24 @@ export default function AgendaRow({
     <li className='agenda-row'>
       {retry ? (
         <div className='when'>
-          <time dateTime={time.toISOString()}>{formatTimeInputHM(time)}</time>
-          <span className='hint'>{shortDate(time, now)}</span>
+          <time dateTime={startup ? undefined : time.toISOString()}>
+            {label}
+          </time>
+          <span className='hint'>{!startup && shortDate(time, now)}</span>
         </div>
       ) : (
         <button
           type='button'
           className='when'
           title='Change time'
-          aria-label={`Reschedule ${title} at ${formatTimeInputHM(time)}`}
+          aria-label={`Reschedule ${title} at ${label}`}
           disabled={busy}
           onClick={() => setEdit(tab)}
         >
-          <time dateTime={time.toISOString()}>{formatTimeInputHM(time)}</time>
-          <span className='hint'>{due}</span>
+          <time dateTime={startup ? undefined : time.toISOString()}>
+            {label}
+          </time>
+          <span className='hint'>{startup ? 'Next launch' : due}</span>
         </button>
       )}
       <Favicon src={tab.favicon} />

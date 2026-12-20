@@ -3,12 +3,13 @@ import { ArrowUpRight, Clock, StickyNote, Trash2 } from 'lucide-react';
 
 import { Confirm } from '../components/Dialog';
 import { HISTORY_LIMIT, ReopenedTab } from '../types';
-import { formatTimeInputHM } from '../utils/datetime';
+import { ClockContext, displayTime } from '../utils/clock';
 import { shortDate, siteName } from '../utils/display';
 import changeSnooze from '../utils/snoozes';
 import SnoozeAgain from './SnoozeAgain';
 
 export default function TabHistory({ startOfWeek }: { startOfWeek: number }) {
+  const clock = React.useContext(ClockContext);
   const [enabled, setEnabled] = useState<boolean>();
   const [tabs, setTabs] = useState<ReopenedTab[]>([]);
   const [confirm, setConfirm] = useState<'clear' | 'disable'>();
@@ -133,7 +134,7 @@ export default function TabHistory({ startOfWeek }: { startOfWeek: number }) {
             <li className='agenda-row history-row' key={tab.id}>
               <div className='when'>
                 <time dateTime={time.toISOString()}>
-                  {formatTimeInputHM(time)}
+                  {displayTime(time, clock)}
                 </time>
                 <span className='hint'>{shortDate(time, Date.now())}</span>
               </div>

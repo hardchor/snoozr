@@ -1,5 +1,7 @@
 import { logger } from '../utils/logger';
+import { calculatePresetWakeTime, getSnoozePresets } from '../utils/presets';
 import { getLastSnooze, repeatTime } from '../utils/repeat';
+import { getSnoozrSettings } from '../utils/settings';
 import { isSnoozableUrl } from '../utils/snoozes';
 import applyCommand from './commands';
 
@@ -17,11 +19,31 @@ export function registerShortcuts(
   openPicker: (source?: number) => Promise<void>
 ) {
   chrome.commands?.onCommand.addListener(async (command, source) => {
-    if (command !== 'repeat-last-snooze') return;
+    if (
+      command !== 'repeat-last-snooze' &&
+      command !== 'preset1' &&
+      command !== 'preset2' &&
+      command !== 'preset3'
+    )
+      return;
     try {
       const target = source ?? (await getActiveTab());
       await enqueue(async () => {
-        const last = await getLastSnooze();
+        const settings = await getSnoozrSettings();
+        let last;
+        if (command === 'repeat-last-snooze') last = await getLastSnooze();
+        else {
+          const id = settings[command];
+          if (!id) return;
+          const matches = (await getSnoozePresets()).filter((p) => p.id === id);
+          if (matches.length === 1) {
+            const [preset] = matches;
+            last =
+              preset.kind === 'relative'
+                ? { delayMs: calculatePresetWakeTime(preset, settings, 0) }
+                : { wakeTime: calculatePresetWakeTime(preset, settings) };
+          }
+        }
         const tab = await getActiveTab();
         if (
           !tab?.id ||
@@ -31,7 +53,7 @@ export function registerShortcuts(
         )
           throw new Error('The active page changed.');
         const createdAt = Date.now();
-        const wakeTime = repeatTime(last, createdAt);
+        const wakeTime = repeatTime(last, createdAt, settings);
         if (!wakeTime || !isSnoozableUrl(tab.url)) {
           await openPicker(tab.id);
           return;
@@ -46,6 +68,11 @@ export function registerShortcuts(
             favicon: tab.favIconUrl,
             createdAt,
             wakeTime,
+            ...(last &&
+              'recurrencePattern' in last && {
+                isRecurring: true,
+                recurrencePattern: last.recurrencePattern,
+              }),
           },
         });
       });
@@ -56,7 +83,9 @@ export function registerShortcuts(
           iconUrl: 'icons/icon128.png',
           title: 'Snoozr',
           message:
-            'Could not repeat the last snooze. Open Snoozr and choose a time.',
+            command === 'repeat-last-snooze'
+              ? 'Could not repeat the last snooze. Open Snoozr and choose a time.'
+              : 'Could not apply the preset. Check your shortcuts in Settings.',
         });
       } catch {
         logger.warn('Could not show the shortcut error');

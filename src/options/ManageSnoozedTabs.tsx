@@ -2,7 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Check, CircleAlert, Search, SearchX, X } from 'lucide-react';
 
 import { Confirm } from '../components/Dialog';
-import { SnoozedTab } from '../types';
+import Undo from '../components/Undo';
+import { NEXT_STARTUP, SnoozedTab } from '../types';
 import { formatDateInputYMD } from '../utils/datetime';
 import { calendarDay, shortDate } from '../utils/display';
 import { SnoozrSettings } from '../utils/settings';
@@ -88,9 +89,11 @@ export default function ManageSnoozedTabs({
     );
   const groups = new Map<string, SnoozedTab[]>();
   matches.forEach((tab) => {
-    const key = tab.wakeStatus
-      ? 'attention'
-      : formatDateInputYMD(new Date(tab.wakeTime));
+    let key =
+      tab.wakeTime === NEXT_STARTUP
+        ? 'startup'
+        : formatDateInputYMD(new Date(tab.wakeTime));
+    if (tab.wakeStatus) key = 'attention';
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key)!.push(tab);
   });
@@ -98,6 +101,7 @@ export default function ManageSnoozedTabs({
     <section className='agenda'>
       <div className='page-heading'>
         <h1>Snoozed tabs</h1>
+        <Undo tabs={tabs} disabled={busy} />
         <TransferTabs count={tabs.length} notify={notify} />
       </div>
       {status && (
@@ -175,15 +179,19 @@ export default function ManageSnoozedTabs({
             const date = new Date(items[0].wakeTime);
             return (
               <section className='day-group' key={key}>
+                {key === 'startup' && <h2>Next startup</h2>}
                 {key === 'attention' ? (
                   <h2 className='attention'>
                     <CircleAlert size={17} />
                     Needs attention <span>{items.length}</span>
                   </h2>
                 ) : (
-                  <h2>
-                    {calendarDay(date, now)} <span>{shortDate(date, now)}</span>
-                  </h2>
+                  key !== 'startup' && (
+                    <h2>
+                      {calendarDay(date, now)}{' '}
+                      <span>{shortDate(date, now)}</span>
+                    </h2>
+                  )
                 )}
                 <ul>
                   {items.map((tab) => (

@@ -37,6 +37,7 @@ beforeEach(async () => {
   };
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('chrome', {
+    storage: { local: { get: async () => ({}) } },
     runtime: {
       sendMessage: sendMessage.mockReset().mockResolvedValue({ ok: true }),
     },
@@ -44,7 +45,12 @@ beforeEach(async () => {
   document.body.appendChild(host);
   root = createRoot(host);
   await act(async () =>
-    root.render(<ManageSnoozedTabs tabs={tabs} settings={DEFAULT_SETTINGS} />)
+    root.render(
+      <ManageSnoozedTabs
+        tabs={tabs}
+        settings={{ ...DEFAULT_SETTINGS, clock: '24' }}
+      />
+    )
   );
 });
 afterEach(async () => {
@@ -90,7 +96,10 @@ it('does not overwrite a changed repeat pattern with the same upcoming time', as
     };
     await act(async () =>
       root.render(
-        <ManageSnoozedTabs tabs={[repeat]} settings={DEFAULT_SETTINGS} />
+        <ManageSnoozedTabs
+          tabs={[repeat]}
+          settings={{ ...DEFAULT_SETTINGS, clock: '24' }}
+        />
       )
     );
   };
@@ -124,7 +133,12 @@ async function editHourly(wake: Date, options: Partial<HourlyPattern> = {}) {
     wakeTime: wake.getTime(),
   };
   await act(async () =>
-    root.render(<ManageSnoozedTabs tabs={[item]} settings={DEFAULT_SETTINGS} />)
+    root.render(
+      <ManageSnoozedTabs
+        tabs={[item]}
+        settings={{ ...DEFAULT_SETTINGS, clock: '24' }}
+      />
+    )
   );
   expect(host.querySelector('li')?.textContent).toContain(
     `Every ${recurrencePattern.intervalHours} hours`

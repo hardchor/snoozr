@@ -100,7 +100,7 @@ describe('snooze editors', () => {
           pattern={pattern}
           onChange={setPattern}
           result={result}
-          settings={DEFAULT_SETTINGS}
+          settings={{ ...DEFAULT_SETTINGS, clock: '24' }}
         />
       );
     }

@@ -1,4 +1,5 @@
-import { formatTimeInputHM, isSameDate } from './datetime';
+import { displayTime } from './clock';
+import { isSameDate } from './datetime';
 import {
   buildPresetTitle,
   calculatePresetWakeTime,
@@ -36,7 +37,7 @@ export function calendarDay(date: Date, now: number) {
 }
 
 export function shortDate(date: Date, now: number) {
-  return date.toLocaleDateString('en-US', {
+  return date.toLocaleDateString(undefined, {
     month: 'short',
     day: 'numeric',
     year:
@@ -77,8 +78,8 @@ export function presetDisplay(
         : 'This weekend';
     else title = 'Next week';
   }
-  const time = formatTimeInputHM(wake);
-  const day = wake.toLocaleDateString('en-US', { weekday: 'short' });
+  const time = displayTime(wake, settings.clock);
+  const day = wake.toLocaleDateString(undefined, { weekday: 'short' });
   const showDate = wake.getTime() - now > 7 * 86400000;
   const when = today
     ? time
