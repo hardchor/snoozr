@@ -294,3 +294,52 @@
     padding-bottom: 8px;
   }
 }
+
+.scope-picker {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  flex: none;
+  margin: 0 16px 9px;
+  border-radius: 12px;
+  background: var(--color-base-200);
+  padding: 4px;
+}
+.scope-picker label {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  border-radius: 9px;
+  min-height: 50px;
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 11px;
+}
+.scope-picker label:hover {
+  color: var(--color-primary);
+}
+.scope-picker label:has(:checked) {
+  box-shadow: inset 0 0 0 1.5px currentColor;
+  background: var(--color-base-100);
+  color: var(--color-primary);
+}
+.scope-picker label:has(:focus-visible) {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+.scope-picker label:has(:disabled) {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.quick-list .quick-action {
+  height: 39px;
+}
+.popup-root dialog:modal,
+.popup-root dialog::backdrop {
+  overscroll-behavior: contain;
+}
+.popup-root dialog::backdrop {
+  overflow: hidden;
+}

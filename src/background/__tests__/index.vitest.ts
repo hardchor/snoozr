@@ -409,6 +409,70 @@ describe('Background Script', () => {
       await send({ type: 'wake', id: a.id });
       expect(stored).toEqual([]);
     });
+    it('restores a window in order once with a background group and one summary', async () => {
+      const create = vi.fn(async () => ({
+        id: 93,
+        tabs: [{ id: 80, pinned: true }],
+      }));
+      const group = vi.fn(async () => 23);
+      const update = vi.fn(async () => undefined);
+      const layout = { window: true, index: 0, batch: 'trip', pinned: true };
+      const grouped = {
+        ...layout,
+        pinned: false,
+        group: {
+          id: 5,
+          color: 'purple' as const,
+          title: 'Prague',
+          collapsed: false,
+        },
+      };
+      stored = [
+        {
+          ...a,
+          id: 44,
+          url: 'https://third.example',
+          layout: { ...grouped, index: 2 },
+        },
+        { ...a, layout },
+        { ...a, id: 43, url: b.url, layout: { ...grouped, index: 1 } },
+      ];
+      const current = chrome;
+      vi.stubGlobal('chrome', {
+        ...current,
+        windows: { ...current.windows, create },
+        tabs: { ...current.tabs, group },
+        tabGroups: { update },
+      });
+      try {
+        mockTabsCreate
+          .mockResolvedValueOnce({ id: 81, windowId: 93 })
+          .mockResolvedValueOnce({ id: 82, windowId: 93 });
+        await startupListenerCallback?.();
+        await startupListenerCallback?.();
+        expect(create).toHaveBeenCalledOnce();
+        expect(create).toHaveBeenCalledWith({ url: a.url, focused: false });
+        expect(mockTabsCreate).toHaveBeenNthCalledWith(1, {
+          url: b.url,
+          active: false,
+          windowId: 93,
+        });
+        expect(group).toHaveBeenNthCalledWith(1, {
+          tabIds: 81,
+          createProperties: { windowId: 93 },
+        });
+        expect(group).toHaveBeenNthCalledWith(2, { tabIds: 82, groupId: 23 });
+        expect(update).toHaveBeenCalledWith(23, {
+          title: 'Prague',
+          color: 'purple',
+          collapsed: false,
+        });
+        expect(mockNotificationsCreate).toHaveBeenCalledOnce();
+        expect(stored).toEqual([]);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
     it('opens five overdue pages once in the background with one summary even if the alarm wins', async () => {
       stored = Array.from({ length: 5 }, (_, i) => ({
         ...a,

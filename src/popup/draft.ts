@@ -10,18 +10,25 @@ import { getCurrentTab } from '../utils/tabs';
 
 async function getSource() {
   const activeTab = await getCurrentTab();
-  const [returned, highlighted] = await Promise.all([
+  const [returned, highlighted, windowTabs] = await Promise.all([
     activeTab ? getReturn(activeTab).catch(() => undefined) : undefined,
     activeTab?.highlighted
       ? chrome.tabs
           .query({ highlighted: true, windowId: activeTab.windowId })
           .catch(() => [])
       : [],
+    activeTab
+      ? chrome.tabs.query({ windowId: activeTab.windowId }).catch(() => [])
+      : [],
   ]);
   const selected = highlighted.some((tab) => tab.id === activeTab?.id)
     ? highlighted
     : [];
-  return { activeTab, selected, returned };
+  const groupTabs =
+    activeTab && activeTab.groupId >= 0
+      ? windowTabs.filter((t) => t.groupId === activeTab.groupId)
+      : [];
+  return { activeTab, selected, returned, windowTabs, groupTabs };
 }
 
 export function usePopupDraft() {

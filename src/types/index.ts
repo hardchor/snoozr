@@ -16,7 +16,24 @@ interface CalendarPattern {
 
 export type RecurrencePattern = CalendarPattern | HourlyPattern;
 
+export interface Collection {
+  windowId: number;
+  groupId?: number;
+}
+export interface TabLayout {
+  batch: string;
+  window: boolean;
+  index: number;
+  pinned: boolean;
+  group?: {
+    id: number;
+    title?: string;
+    color: chrome.tabGroups.ColorEnum;
+    collapsed: boolean;
+  };
+}
 export interface SnoozedTab {
+  layout?: TabLayout;
   wakeStatus?: 'failed' | 'uncertain';
   id: number;
   url?: string;
@@ -54,7 +71,12 @@ export interface SnoozeSource {
 
 export type SnoozeCommand =
   | ({ type: 'create'; delayMs?: number } & SnoozeSource)
-  | { type: 'batch'; entries: SnoozeSource[]; delayMs?: number }
+  | {
+      type: 'batch';
+      collection?: Collection;
+      entries: SnoozeSource[];
+      delayMs?: number;
+    }
   | { type: 'postpone'; source: number; id: number }
   | { type: 'setHistory'; enabled: boolean }
   | { type: 'clearHistory' }

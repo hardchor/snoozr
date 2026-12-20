@@ -35,18 +35,31 @@ export default function MainView() {
   const repeat = repeatTime(last, now);
   const options = useMemo(
     () =>
-      presets.map((preset) => {
-        const preview = presetDisplay(preset, settings, now);
-        // Keep calendar rules pinned to the preview. Delays start on activation.
-        const activate = () => {
-          if (preset.kind !== 'relative')
-            return snooze({ wakeTime: preview.wake.getTime() });
-          return snooze({
-            delayMs: calculatePresetWakeTime(preset, settings, 0),
-          });
-        };
-        return { preset, ...preview, activate };
-      }),
+      presets
+        .filter(
+          (p) =>
+            p.id !== 'tomorrow_night' ||
+            !presets.some(
+              (other) =>
+                other.id === 'tonight' &&
+                other.rule === 'tonight' &&
+                p.rule === 'tomorrow_night' &&
+                calculatePresetWakeTime(other, settings, now) ===
+                  calculatePresetWakeTime(p, settings, now)
+            )
+        )
+        .map((preset) => {
+          const preview = presetDisplay(preset, settings, now);
+          // Keep calendar rules pinned to the preview. Delays start on activation.
+          const activate = () => {
+            if (preset.kind !== 'relative')
+              return snooze({ wakeTime: preview.wake.getTime() });
+            return snooze({
+              delayMs: calculatePresetWakeTime(preset, settings, 0),
+            });
+          };
+          return { preset, ...preview, activate };
+        }),
     [presets, settings, now, snooze]
   );
   useEffect(() => {
@@ -93,7 +106,7 @@ export default function MainView() {
             >
               <AlarmClockOff size={17} />
               <span className='min-w-0 flex-1 text-left'>
-                Not now
+                Not now · This tab
                 <span className='hint block truncate'>
                   {returned.title || returned.url}
                   {returned.note && ` · ${returned.note}`}

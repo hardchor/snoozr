@@ -143,6 +143,7 @@ export default function PresetEditor({
             >
               <option value='tonight'>End of day</option>
               <option value='tomorrow'>Tomorrow morning</option>
+              <option value='tomorrow_night'>Tomorrow night</option>
               <option value='weekend'>Start of weekend</option>
               <option value='next_week'>Start of next week</option>
             </select>

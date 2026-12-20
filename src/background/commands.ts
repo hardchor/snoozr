@@ -38,7 +38,9 @@ export default async function applyCommand(command: SnoozeCommand) {
     await snoozePages(
       tabs,
       command.type === 'create' ? [command] : command.entries,
-      command.delayMs
+      command.delayMs,
+      undefined,
+      command.type === 'batch' ? command.collection : undefined
     );
     return;
   }
@@ -111,7 +113,14 @@ export default async function applyCommand(command: SnoozeCommand) {
   if (command.type === 'merge' || command.type === 'replace') {
     if (!command.tabs.length || !command.tabs.every(validTab))
       throw new Error('Invalid import.');
-    const added = command.tabs.map((tab) => {
+    const batches = new Map<string, string>();
+    const added = command.tabs.map((entry) => {
+      const tab = { ...entry };
+      if (entry.layout) {
+        const { batch } = entry.layout;
+        if (!batches.has(batch)) batches.set(batch, crypto.randomUUID());
+        tab.layout = { ...entry.layout, batch: batches.get(batch)! };
+      }
       if (ids.has(tab.id)) return { ...tab, id: allocate(ids) };
       ids.add(tab.id);
       return tab;
