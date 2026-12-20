@@ -47,7 +47,11 @@ If Chrome misses one or more returns, Snoozr opens the page once in the backgrou
 
 Change these defaults in **Settings → Configure shortcuts**.
 
-To snooze several tabs, select them in the tab strip, open Snoozr and choose a time. Check the list and return time, then confirm the selection or choose **This tab only**. Title and note edits apply only to the current tab.
+Select tabs in Chrome, then open Snoozr. Choose **This tab**, **Selected**, **Group** or **Window**. Pick a time and confirm the group, window or selection. Title and note edits apply only to the current tab.
+
+**Window** closes the window, even if it is the last one. At the scheduled time, the tabs reopen together in a separate window. Chrome may ask for permission to preserve group names and colors. Save unfinished work first.
+
+**Tomorrow night** uses your end-of-day time on the next calendar day. If you customized your presets, add it under **Edit presets**.
 
 If scheduling fails, the tabs stay open. If a reminder was saved but the original tab stayed open, you can close it yourself. Retry the same choice to close the tab without adding a reminder. To change the time or details, edit the reminder in **Snoozed tabs**.
 

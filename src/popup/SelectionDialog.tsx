@@ -3,13 +3,14 @@ import { Clock3 } from 'lucide-react';
 
 import Dialog from '../components/Dialog';
 import { formatTimeInputHM } from '../utils/datetime';
-import { shortDate } from '../utils/display';
+import { calendarDay, shortDate } from '../utils/display';
 import { SnoozrSettings } from '../utils/settings';
 import { isSnoozableUrl } from '../utils/snoozes';
 import { useMinute } from '../utils/useSchedule';
 import { planWake, SnoozePlan } from './draft';
 
 interface Props {
+  scope: 'group' | 'window' | 'selected' | 'tab';
   settings: SnoozrSettings;
   tabs: chrome.tabs.Tab[];
   currentId: number;
@@ -25,6 +26,7 @@ function canSave(tab: chrome.tabs.Tab) {
 }
 
 export default function SelectionDialog({
+  scope,
   settings,
   tabs,
   currentId,
@@ -36,8 +38,63 @@ export default function SelectionDialog({
 }: Props) {
   const now = useMinute();
   const wake = planWake(plan, now, settings);
+  const day = wake && calendarDay(new Date(wake), now);
   const current = tabs.filter((t) => t.id === currentId);
   const supported = tabs.every(canSave);
+  if (scope === 'window' || scope === 'group') {
+    const windowScope = scope === 'window';
+    return (
+      <Dialog
+        title={windowScope ? 'Snooze this window?' : 'Snooze this group?'}
+        onDismiss={onDismiss}
+      >
+        {wake && (
+          <p className='next-wake'>
+            {tabs.length} {tabs.length === 1 ? 'tab' : 'tabs'} ·{' '}
+            {plan.recurrencePattern ? 'First return ' : ''}
+            {day === 'Today' || day === 'Tomorrow'
+              ? day
+              : shortDate(new Date(wake), now)}
+            , {formatTimeInputHM(new Date(wake))}
+          </p>
+        )}
+        {(!supported || !wake) && (
+          <p role='alert' className='form-error'>
+            {!wake
+              ? 'Choose a time in the future.'
+              : 'Some tabs cannot be snoozed.'}
+          </p>
+        )}
+        {supported && wake && windowScope && (
+          <p className='muted mt-2'>This window will close.</p>
+        )}
+        {supported && wake && !windowScope && (
+          <ul className='my-3 max-h-40 overflow-auto'>
+            {tabs.map((t) => (
+              <li className='truncate py-1' key={t.id}>
+                {t.id === currentId && !plan.repeatLast
+                  ? currentTitle
+                  : t.title || t.url}
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className='modal-action'>
+          <button type='button' className='btn btn-ghost' onClick={onDismiss}>
+            Cancel
+          </button>
+          <button
+            type='button'
+            className='btn btn-primary'
+            disabled={!wake || !supported}
+            onClick={() => onSave(tabs)}
+          >
+            {windowScope ? 'Snooze window' : 'Snooze group'}
+          </button>
+        </div>
+      </Dialog>
+    );
+  }
   return (
     <Dialog title={`${tabs.length} tabs selected`} onDismiss={onDismiss}>
       {wake ? (

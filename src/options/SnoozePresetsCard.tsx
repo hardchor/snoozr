@@ -30,6 +30,7 @@ function description(preset: SnoozePreset) {
   if (preset.kind === 'rule')
     return {
       tonight: 'End of day',
+      tomorrow_night: 'Tomorrow night',
       tomorrow: 'Start of day',
       weekend: 'Start of weekend',
       next_week: 'Start of week',

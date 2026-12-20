@@ -45,6 +45,40 @@ export function validTab(tab: SnoozedTab) {
     (!['failed', 'uncertain'].includes(tab.wakeStatus) || tab.isRecurring)
   )
     return false;
+  if (tab.layout !== undefined) {
+    const { layout } = tab;
+    if (
+      !layout ||
+      typeof layout.batch !== 'string' ||
+      !layout.batch ||
+      typeof layout.window !== 'boolean' ||
+      typeof layout.pinned !== 'boolean' ||
+      !Number.isSafeInteger(layout.index) ||
+      layout.index < 0
+    )
+      return false;
+    const { group } = layout;
+    if (
+      group !== undefined &&
+      (!group ||
+        layout.pinned ||
+        !Number.isSafeInteger(group.id) ||
+        typeof group.collapsed !== 'boolean' ||
+        (group.title !== undefined && typeof group.title !== 'string') ||
+        ![
+          'grey',
+          'blue',
+          'red',
+          'yellow',
+          'green',
+          'pink',
+          'purple',
+          'cyan',
+          'orange',
+        ].includes(group.color))
+    )
+      return false;
+  }
   const p = tab.recurrencePattern;
   if (!p) return !tab.isRecurring;
   if (p.type === 'hourly') return tab.isRecurring === true && !hourlyError(p);

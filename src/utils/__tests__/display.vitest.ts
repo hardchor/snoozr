@@ -41,3 +41,19 @@ describe('wake labels', () => {
     ).toBe('Tomorrow');
   });
 });
+
+it('uses tomorrow’s local end of day before and after tonight, across New Year', () => {
+  const preset = DEFAULT_SNOOZE_PRESETS.find((p) => p.id === 'tomorrow_night')!;
+  [8, 23].forEach((hour) => {
+    expect(
+      presetDisplay(
+        preset,
+        { ...DEFAULT_SETTINGS, endOfDay: '21:15' },
+        new Date(2026, 11, 31, hour).getTime()
+      )
+    ).toMatchObject({
+      title: 'Tomorrow night',
+      wake: new Date(2027, 0, 1, 21, 15),
+    });
+  });
+});

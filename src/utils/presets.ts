@@ -3,7 +3,12 @@ import { SnoozrSettings } from './settings';
 
 export type SnoozePresetKind = 'relative' | 'rule';
 
-export type SnoozeRule = 'tonight' | 'tomorrow' | 'weekend' | 'next_week';
+export type SnoozeRule =
+  | 'tomorrow_night'
+  | 'tonight'
+  | 'tomorrow'
+  | 'weekend'
+  | 'next_week';
 
 export type SnoozeIconName =
   | 'clock'
@@ -69,6 +74,13 @@ export const DEFAULT_SNOOZE_PRESETS: SnoozePreset[] = [
     rule: 'next_week',
     icon: 'briefcase',
   },
+  {
+    id: 'tomorrow_night',
+    titleTemplate: 'Tomorrow night ({endOfDay})',
+    kind: 'rule',
+    rule: 'tomorrow_night',
+    icon: 'moon',
+  },
 ];
 
 export function calculatePresetWakeTime(
@@ -99,10 +111,17 @@ export function calculatePresetWakeTime(
       }
       return today.getTime();
     }
+    case 'tomorrow_night':
     case 'tomorrow': {
       const tomorrow = new Date(nowMs);
       tomorrow.setDate(tomorrow.getDate() + 1);
-      const [h, m] = settings.startOfDay.split(':').map(Number);
+      const [h, m] = (
+        preset.rule === 'tomorrow_night'
+          ? settings.endOfDay
+          : settings.startOfDay
+      )
+        .split(':')
+        .map(Number);
       tomorrow.setHours(h, m, 0, 0);
       return tomorrow.getTime();
     }

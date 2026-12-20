@@ -1,4 +1,5 @@
 import type {
+  Collection,
   ReopenedTab,
   RepeatChoice,
   SnoozedTab,
@@ -7,6 +8,7 @@ import type {
 
 import { hourlyError } from '../utils/recurrence';
 import { isSnoozableUrl } from '../utils/snoozes';
+import { captureLayout, checkCollection } from './collections';
 import { allocate } from './wake';
 
 export async function save(
@@ -69,10 +71,23 @@ export function requireFuture(wakeTime: number) {
     throw new Error('Choose a valid future time.');
 }
 
-async function closeSaved(entries: SnoozeSource[]) {
+async function closeSaved(entries: SnoozeSource[], scope?: Collection) {
+  const unchanged = scope
+    ? await checkCollection(scope, entries).then(
+        () => true,
+        () => false
+      )
+    : true;
   const results = await Promise.allSettled(
     entries.map(async ({ source, tab }) => {
-      await checkPage(source, tab.url);
+      if (!unchanged) throw new Error('Collection changed');
+      const page = await checkPage(source, tab.url);
+      if (
+        scope &&
+        (page.windowId !== scope.windowId ||
+          (scope.groupId !== undefined && page.groupId !== scope.groupId))
+      )
+        throw new Error('Tab moved');
       await chrome.tabs.remove(source);
     })
   );
@@ -135,7 +150,8 @@ export async function snoozePages(
   tabs: SnoozedTab[],
   entries: SnoozeSource[],
   delayMs?: number,
-  reopenedTabs?: ReopenedTab[]
+  reopenedTabs?: ReopenedTab[],
+  scope?: Collection
 ) {
   if (
     !entries.length ||
@@ -152,7 +168,7 @@ export async function snoozePages(
     entries.length > 1 &&
     pages.some(
       (page, i) =>
-        !page.highlighted ||
+        (!scope && !page.highlighted) ||
         page.windowId !== pages[0].windowId ||
         entries[i].tab.wakeTime !== first.wakeTime
     )
@@ -161,6 +177,9 @@ export async function snoozePages(
       'The selection changed. Open Snoozr again to confirm your tabs.'
     );
 
+  const layouts = scope
+    ? await captureLayout(scope, pages, entries)
+    : undefined;
   // A tab may still be open if closing it failed after the last save.
   // Match its session receipt to a live reminder, never just the URL.
   const keys = entries.map(({ source }) => `closing:${source}`);
@@ -187,7 +206,7 @@ export async function snoozePages(
     }
     const id = allocate(ids);
     receipts[key] = id;
-    added.push({ ...tab, id });
+    added.push({ ...tab, id, ...(layouts && { layout: layouts[i] }) });
   });
   if (added.length) {
     let lastSnooze: RepeatChoice | null = { wakeTime: first.wakeTime };
@@ -208,5 +227,5 @@ export async function snoozePages(
       );
     }
   }
-  await closeSaved(entries);
+  await closeSaved(entries, scope);
 }

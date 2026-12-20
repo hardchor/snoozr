@@ -1,7 +1,10 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import {
+  AppWindow,
   ArrowUpRight,
+  Copy,
   Layers,
+  PanelsTopLeft,
   Pencil,
   Settings2,
   StickyNote,
@@ -24,12 +27,30 @@ import SelectionDialog from './SelectionDialog';
 export default function Popup() {
   const {
     activeTab: tab,
-    selected,
+    selected: highlighted,
+    windowTabs,
+    groupTabs,
     returned,
     loading: tabLoading,
     details,
     setDetails,
   } = usePopupDraft();
+  const [choice, setChoice] = useState<
+    'tab' | 'selected' | 'group' | 'window'
+  >();
+  const scope = choice ?? ((highlighted?.length ?? 0) > 1 ? 'selected' : 'tab');
+  const selected = {
+    window: windowTabs,
+    group: groupTabs,
+    selected: highlighted,
+    tab: undefined,
+  }[scope];
+  const unavailable = {
+    selected: 'Select several tabs in Chrome first.',
+    tab: '',
+    group: 'This tab isn’t in a group.',
+    window: 'Window unavailable.',
+  };
   const [settings, , settingsLoading] = useSettings();
   const [presets, , presetsLoading] = useSnoozePresets();
   const { tabs } = useSchedule();
@@ -58,6 +79,17 @@ export default function Popup() {
       setBusy(true);
       setError('');
       try {
+        if (
+          command.type === 'batch' &&
+          command.collection &&
+          selected?.some((t) => t.groupId >= 0)
+        ) {
+          const granted = await chrome.permissions.request({
+            permissions: ['tabGroups'],
+          });
+          if (!granted)
+            throw new Error('Allow tab groups to keep their names and colors.');
+        }
         const current = await chrome.tabs.get(tab.id);
         if (current.url !== tab.url) {
           setError('The page changed. Open Snoozr again.');
@@ -75,7 +107,7 @@ export default function Popup() {
         setBusy(false);
       }
     },
-    [busy, tab]
+    [busy, tab, selected]
   );
   const snooze = useCallback(
     (plan: SnoozePlan, confirmed?: chrome.tabs.Tab[]) => {
@@ -88,7 +120,7 @@ export default function Popup() {
         setError('Choose a time in the future.');
         return;
       }
-      if (!confirmed && selected && selected.length > 1) {
+      if (!confirmed && selected) {
         setPending(plan);
         return;
       }
@@ -122,18 +154,28 @@ export default function Popup() {
         setError('This page cannot be snoozed.');
         return;
       }
+      const collection =
+        scope === 'window' || scope === 'group'
+          ? {
+              windowId: tab.windowId,
+              ...(scope === 'group' && { groupId: tab.groupId }),
+            }
+          : undefined;
       submit(
-        entries.length > 1
-          ? { type: 'batch', entries, delayMs }
+        collection || entries.length > 1
+          ? { type: 'batch', entries, delayMs, collection }
           : { type: 'create', ...entries[0], delayMs }
       );
     },
-    [busy, details, submit, selected, tab, settings]
+    [busy, details, submit, selected, tab, settings, scope]
   );
   const context = useMemo(() => {
     const source = tab?.id;
     const postpone =
-      source !== undefined && returned
+      scope !== 'window' &&
+      scope !== 'group' &&
+      source !== undefined &&
+      returned
         ? () => submit({ type: 'postpone', source, id: returned.id })
         : undefined;
     return {
@@ -153,6 +195,7 @@ export default function Popup() {
     snooze,
     submit,
     returned,
+    scope,
     tab,
   ]);
   const title =
@@ -186,6 +229,34 @@ export default function Popup() {
       )}
       {!loading && tab?.url && tab.id !== undefined && (
         <>
+          <fieldset className='scope-picker' disabled={busy}>
+            <legend className='sr-only'>Snooze</legend>
+            {(
+              [
+                ['tab', 'This tab', AppWindow, true],
+                ['selected', 'Selected', Copy, (highlighted?.length ?? 0) > 1],
+                ['group', 'Group', Layers, !!groupTabs?.length],
+                ['window', 'Window', PanelsTopLeft, !!windowTabs?.length],
+              ] as const
+            ).map(([value, label, Icon, available]) => (
+              <label key={value} title={available ? label : unavailable[value]}>
+                <input
+                  type='radio'
+                  className='sr-only'
+                  name='scope'
+                  value={value}
+                  disabled={!available}
+                  checked={value === scope}
+                  onChange={() => setChoice(value)}
+                />
+                <Icon size={17} />
+                {label}
+                {value === 'selected' && available
+                  ? ` · ${highlighted?.length}`
+                  : ''}
+              </label>
+            ))}
+          </fieldset>
           <button
             type='button'
             className='current-page'
@@ -204,13 +275,19 @@ export default function Popup() {
                 </span>
               </span>
             </span>
-            {selected && selected.length > 1 && (
-              <span className='count'>{selected.length} selected</span>
+            {selected && (
+              <span className='count'>
+                {scope === 'selected'
+                  ? `${selected.length} selected`
+                  : selected.length +
+                    (selected.length === 1 ? ' tab' : ' tabs')}
+              </span>
             )}
             <Pencil size={15} className='muted' />
           </button>
           {pending && selected && (
             <SelectionDialog
+              scope={scope}
               settings={settings}
               tabs={selected}
               currentId={tab.id}

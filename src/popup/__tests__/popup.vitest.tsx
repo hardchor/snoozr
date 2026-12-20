@@ -516,3 +516,46 @@ it('starts the first hourly interval at confirmation, not when the popup opened'
     new Date(2026, 11, 12, 9, 2, 45).getTime(),
   ]);
 });
+
+it('confirms even a one-tab window and lets Cancel leave it untouched', async () => {
+  await act(async () =>
+    host.querySelector<HTMLInputElement>('input[value="window"]')!.click()
+  );
+  await click('In 1 hour');
+  expect(host.querySelector('dialog')?.textContent).toContain(
+    'This window will close.'
+  );
+  await click('Cancel');
+  expect(sendMessage).not.toHaveBeenCalled();
+  await click('In 1 hour');
+  await click('Snooze window');
+  expect(stored).toMatchObject([{ url: page.url, layout: { window: true } }]);
+  expect(chrome.tabs.remove).toHaveBeenCalledWith(page.id);
+});
+
+it('does not snooze a group without permission and keeps This tab one click', async () => {
+  const request = vi.fn(async () => false);
+  vi.stubGlobal('chrome', {
+    ...chrome,
+    permissions: { request },
+    tabs: { ...chrome.tabs, query: async () => [{ ...page, groupId: 1 }] },
+  });
+  await reopenPopup();
+  await act(async () =>
+    host.querySelector<HTMLInputElement>('input[value="group"]')!.click()
+  );
+  await click('Tomorrow night');
+  expect(request).not.toHaveBeenCalled();
+  await click('Snooze group');
+  expect(request).toHaveBeenCalledWith({ permissions: ['tabGroups'] });
+  expect(stored).toEqual([]);
+  expect(chrome.tabs.remove).not.toHaveBeenCalled();
+  await act(async () =>
+    host.querySelector<HTMLInputElement>('input[value="tab"]')!.click()
+  );
+  await click('Tomorrow night');
+  expect(stored).toMatchObject([
+    { wakeTime: new Date(2026, 11, 13, 18).getTime() },
+  ]);
+  expect(request).toHaveBeenCalledOnce();
+});

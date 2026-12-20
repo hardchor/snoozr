@@ -488,3 +488,80 @@ it('rejects invalid hourly creates and edits before changing tabs or alarms', as
   expect(local.snoozedTabs).toEqual([original]);
   expect([...alarms.values()]).toEqual([tab.wakeTime]);
 });
+
+function mixedWindow() {
+  const { api, pages } = ctx;
+  const group = { id: 41, title: 'Prague', color: 'purple', collapsed: false };
+  const live = [...pages.values()].map((page, index) =>
+    Object.assign(page, {
+      index,
+      groupId: index ? 41 : -1,
+      pinned: !index,
+      highlighted: !index,
+    })
+  );
+  const query = vi.fn(async () => live);
+  Object.assign(api.tabs, { query });
+  Object.assign(api, { tabGroups: { get: vi.fn(async () => group) } });
+  return {
+    live,
+    query,
+    group,
+    windowBatch: { ...batch, collection: { windowId: 3 } },
+  };
+}
+
+it('does not close unconfirmed pages if a window changes before or during save', async () => {
+  const { live, query, windowBatch } = mixedWindow();
+  const changed = [...live, { ...live[1], id: 9 }];
+  query.mockResolvedValueOnce(changed);
+  await expect(apply(windowBatch)).rejects.toThrow(/changed/);
+  expect(ctx.alarms.size).toBe(0);
+  query.mockResolvedValueOnce(live).mockResolvedValueOnce(changed);
+  await apply(windowBatch);
+  expect(ctx.api.tabs.remove).not.toHaveBeenCalled();
+  expect(ctx.local.snoozedTabs).toHaveLength(2);
+  expect(ctx.api.notifications.create).toHaveBeenCalledOnce();
+  await apply(windowBatch);
+  expect(ctx.local.snoozedTabs).toHaveLength(2);
+  expect(ctx.pages.size).toBe(0);
+});
+it('keeps the window open on storage failure, then saves pins, order and group before closing', async () => {
+  const { windowBatch, group } = mixedWindow();
+  ctx.api.storage.local.set.mockRejectedValueOnce(Error('full'));
+  await expect(apply(windowBatch)).rejects.toThrow(/still open/);
+  expect(ctx.pages.size).toBe(2);
+  expect(ctx.alarms.size).toBe(0);
+  await apply(windowBatch);
+  const [first, second] = ctx.local.snoozedTabs;
+  expect(first.layout).toMatchObject({ index: 0, pinned: true, window: true });
+  expect(second.layout).toEqual({
+    batch: first.layout?.batch,
+    window: true,
+    index: 1,
+    pinned: false,
+    group,
+  });
+  expect(ctx.pages.size).toBe(0);
+  await apply({ type: 'merge', tabs: [first, second] });
+  expect(ctx.local.snoozedTabs[2].layout?.batch).not.toBe(first.layout?.batch);
+  expect(ctx.local.snoozedTabs[2].layout?.batch).toBe(
+    ctx.local.snoozedTabs[3].layout?.batch
+  );
+});
+it('snoozes a group without touching its pinned neighbor', async () => {
+  const { live, query, group } = mixedWindow();
+  const request = {
+    ...batch,
+    entries: batch.entries.slice(1),
+    collection: { windowId: 3, groupId: 41 },
+  };
+  query.mockResolvedValueOnce([{ ...live[1], groupId: 44 }]);
+  await expect(apply(request)).rejects.toThrow(/changed/);
+  await apply(request);
+  expect(ctx.local.snoozedTabs[0].layout).toMatchObject({
+    window: false,
+    group,
+  });
+  expect([...ctx.pages.keys()]).toEqual([7]);
+});

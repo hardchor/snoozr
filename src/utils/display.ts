@@ -69,6 +69,7 @@ export function presetDisplay(
         : `In ${hours}${hours === 1 ? ' hour' : ' hours'}`;
     } else if (preset.rule === 'tonight')
       title = today ? 'Tonight' : 'Tomorrow evening';
+    else if (preset.rule === 'tomorrow_night') title = 'Tomorrow night';
     else if (preset.rule === 'tomorrow') title = 'Tomorrow';
     else if (preset.rule === 'weekend')
       title = title.startsWith('Next Weekend')

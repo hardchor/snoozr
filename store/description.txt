@@ -6,7 +6,7 @@ Keep the tabs you’re working on. Snooze the ones you’re keeping open as remi
 • Start the week with your planning board. Set it to reopen every Monday at 9.
 • Tickets for the night train to Vienna go on sale Friday. Snooze the booking page until 9:15 that morning and leave yourself a note: “Check if breakfast is included.”
 
-Click Snoozr in your toolbar or right-click a page and choose “Snooze this tab.” Pick a preset like Tonight or Tomorrow, or choose a date and time. You can customize the presets too.
+Open Snoozr and choose one tab, selected tabs, a tab group or the entire window. Pick a time like Tomorrow night, or set your own. A snoozed window closes and returns as a separate window.
 
 Search snoozed tabs by title, site or note. Change the time or choose Wake now to bring a page back early. If it comes back while you’re busy, choose Not now for another hour.
 

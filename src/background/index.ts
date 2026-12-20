@@ -2,6 +2,7 @@ import { SnoozedTab } from '../types';
 import { logger, setDebugLoggingPreference } from '../utils/logger';
 import { returnKey } from '../utils/returns';
 import { getSnoozrSettings } from '../utils/settings';
+import RestoreCollections from './collections';
 import applyCommand from './commands';
 import { registerShortcuts } from './shortcuts';
 import { schedule, wake } from './wake';
@@ -157,9 +158,12 @@ async function processWakes(id?: Trigger) {
   const attempted: SnoozedTab[] = [];
   let opened = 0;
   const notes: string[] = [];
+  const collections = new RestoreCollections();
+  unique.sort((a, b) => (a.layout?.index ?? 0) - (b.layout?.index ?? 0));
   await unique.reduce(async (pending, tab) => {
     await pending;
     const result = await wake(tabs, tab, {
+      collections,
       active: !catchUp && !settings.openInBg,
       settings,
     });

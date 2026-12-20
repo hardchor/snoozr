@@ -1,3 +1,5 @@
+import type RestoreCollections from './collections';
+
 import { HISTORY_LIMIT, ReopenedTab, SnoozedTab } from '../types';
 import { logger } from '../utils/logger';
 import {
@@ -54,7 +56,11 @@ async function recordReturn(source: number, entry: ReopenedTab) {
 export async function wake(
   tabs: SnoozedTab[],
   tab: SnoozedTab,
-  automatic?: { active: boolean; settings: SnoozrSettings }
+  automatic?: {
+    collections?: RestoreCollections;
+    active: boolean;
+    settings: SnoozrSettings;
+  }
 ) {
   const remaining = tabs.filter((t) => t.id !== tab.id);
   let nextTab: SnoozedTab | undefined;
@@ -102,9 +108,12 @@ export async function wake(
   let source: number | undefined;
   try {
     if (!tab.url) throw new Error('Missing URL');
-    const page = await chrome.tabs.create(
-      active === undefined ? { url: tab.url } : { url: tab.url, active }
-    );
+    const page =
+      tab.layout && automatic?.collections
+        ? await automatic.collections.open(tab.layout, tab.url, tab.wakeTime)
+        : await chrome.tabs.create(
+            active === undefined ? { url: tab.url } : { url: tab.url, active }
+          );
     opened = true;
     source = page?.id;
   } catch (error) {
