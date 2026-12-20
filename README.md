@@ -82,21 +82,11 @@ If Snoozr couldn’t confirm that a page opened, check your open tabs before cho
 3. 🚀 Start development server with `pnpm dev`
 4. 🏗️ Build the extension for production with `pnpm build`
 
-## Releasing to Chrome Web Store
+## Releases
 
-Review the [store copy and artwork](store/README.md) before publishing.
+1. Change the three-part version in `src/manifest.ts` in the release PR. Keep the existing quoted `version:` field.
+2. Review the PR and check **Verify and release Snoozr**. It runs tests, lint, the production build and ZIP validation.
+3. Merge into `main`. When the version increases, [GitHub Actions](.github/workflows/release.yml) tags the merged commit and publishes the ZIP on [GitHub Releases](https://github.com/hardchor/snoozr/releases). A change without a version bump does not publish.
+4. Review the [store copy and artwork](store/README.md). Upload the GitHub release ZIP to the Chrome Web Store Developer Dashboard manually.
 
-> The release script requires the [GitHub CLI](https://cli.github.com/) (`gh`) to be installed and authenticated.
-
-1. **Build the extension ZIP**:
-   - If the release PR already set the version, run `pnpm build:zip` from the merged commit.
-   - Otherwise, `pnpm bump-and-build <patch|minor|major|x.y.z>` changes the manifest, commits and pushes the change, then builds the ZIP.
-2. 🤖 **Run the release script**:
-   - Run `./scripts/release.sh`
-   - This will:
-     - Read the version from `src/manifest.ts`
-     - Tag the release in git and push the tag
-     - Create a GitHub release and upload the generated zip file as the artefact
-3. 📤 **Upload the generated zip** file to the Chrome Web Store Developer Dashboard
-
-> Example: `pnpm bump-and-build minor` will bump the minor version, update the manifest, and build the zip.
+If publication fails, inspect the run and any draft before retrying. An existing tag must point to the same commit. Never move a published tag or replace an existing release to retry.
